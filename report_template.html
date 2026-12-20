@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>HitAccuracy · 训练分析</title>
+<style>
+:root{color-scheme:dark;--base:#0d1015;--box:#161b22;--edge:#2a313d;--sub:#a3afbf;--ink:#edf2f8;--green:#7af0cd;--orange:#ffb675;--blue:#92baff}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--base);font:14px/1.55 'Segoe UI','Microsoft YaHei',sans-serif;font-variant-numeric:tabular-nums}main,header{width:min(1450px,94%);margin:auto}header,.flex,nav,.toolbar,.spread{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.spread,header{justify-content:space-between}header{padding:23px 0 18px}.brand{font-size:22px;font-weight:800;letter-spacing:-.7px}.logo{width:30px;height:30px;color:var(--green)}i{font-style:normal;color:var(--green)}small,.muted,p,th,time{color:var(--sub);font-weight:400;font-size:12px}h1{font-size:25px;margin:22px 0 2px}h2{font-size:16px;margin:0;font-weight:650}p{margin:6px 0}nav{border-bottom:1px solid var(--edge);gap:24px}nav button{background:none;border:0;border-radius:0;border-bottom:2px solid transparent;padding:12px 1px;color:var(--sub);font-size:15px}nav button.active{color:var(--green);border-color:var(--green)}button,input,select{font:inherit;color:inherit;background:#1c232d;border:1px solid #343d4c;border-radius:7px;padding:8px 12px;max-width:100%}button,select,summary{cursor:pointer}button:hover,select:hover{color:var(--green)}:focus-visible{outline:2px solid var(--green)}button:disabled{opacity:.4;cursor:default}.toolbar{margin:16px 0;gap:8px}.toolbar input{flex:1;min-width:180px}.toolbar select{max-width:280px}.toolbar button{background:transparent}.grid,.metrics{display:grid;gap:14px;margin:14px 0}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wide{grid-template-columns:minmax(0,1.8fr) minmax(300px,1fr)}.card,details{background:var(--box);border:1px solid var(--edge);border-radius:13px;padding:19px;min-width:0}.metrics .card{background:linear-gradient(115deg,#1b222c,var(--box))}.kpi{font-size:clamp(26px,2.3vw,38px);font-weight:650;letter-spacing:-1px;line-height:1.5}.metrics .card:first-child .kpi{color:var(--green)}.metrics .card:nth-child(3) .kpi{color:var(--orange)}.kpi sub{font-size:14px;vertical-align:baseline;letter-spacing:0;color:var(--sub)}.card select{font-size:12px;padding:5px 9px}.plot{width:100%;display:block;touch-action:pan-y}.chartinfo{min-height:24px;color:var(--green);font-size:13px}.barline{display:grid;grid-template-columns:76px 1fr 65px;gap:12px;align-items:center;margin:12px 0}.barline b{text-align:right}.track{height:7px;border-radius:5px;background:#283341;overflow:hidden}.track div{height:100%;background:var(--green);border-radius:5px}.barline small{display:block;font-size:11px}.divider{border-top:1px solid var(--edge);margin:16px 0 10px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}th,td{padding:11px 10px;border-bottom:1px solid var(--edge)}tr:last-child td{border:0}td:first-child,th:first-child{padding-left:1px}td small{display:block}tr:hover td{background:#ffffff04}.rank{font:12px Consolas;color:var(--sub)}.num{font-weight:650}.orange{color:var(--orange)}.blue{color:var(--blue)}.link{padding:0;background:none;border:0;text-align:left;color:var(--blue)}.empty{text-align:center;color:var(--sub);padding:32px 12px;background:#ffffff02;border-radius:9px;margin:15px 0 0}.empty b{display:block;color:var(--ink);margin-bottom:6px}.chips{white-space:normal;min-width:220px}.chip{display:inline-block;background:#242d39;padding:4px 9px;border-radius:6px;margin:4px 4px 0 0;font-size:12px}details{margin:10px 0;padding:0}summary{padding:16px 20px;overflow-wrap:anywhere}summary .chips{margin-top:6px}summary b{margin-left:8px}details .scroll{padding:0 18px 12px}.hint{padding:6px 18px 15px;color:var(--sub)}.legend{font-size:12px;color:var(--sub)}.tag{color:var(--green);background:#17302e;border-radius:6px;font-size:11px;padding:3px 8px;letter-spacing:1px}footer{padding:18px 0 36px;color:var(--sub);font-size:12px}.pill{border-radius:6px;padding:3px 6px;font-size:12px;background:#273242}.pager{margin:14px 0;justify-content:center}[hidden]{display:none!important}
+@media(max-width:1000px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:1fr}}@media(max-width:630px){body{font-size:13px}.card{padding:13px}.toolbar select{max-width:100%;flex:1}.metrics{gap:8px}.toolbar input{flex-basis:75%}nav{gap:16px}nav button{font-size:13px}.brand{font-size:19px}header{padding:14px 0}h1{font-size:20px}.kpi{font-size:25px}.card .spread{gap:6px}.tag{display:none}.barline{margin:10px 0}}
+</style></head><body>
+<header><div class="flex brand"><svg class="logo" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3"><path d="M2 13V3h10M20 3h10v10M30 20v9H20M12 29H2v-9M8 20l6-6 4 4 7-8"/></svg>HitAccuracy <span class="tag">R5 · 1V1</span></div><small id="last"></small></header>
+<main>
+<nav><button data-tab="0" class="active">训练总览</button><button data-tab="1">武器分析</button><button data-tab="2">对手排行</button><button data-tab="3">对局历史</button></nav>
+<div class="spread"><h1 id="title">训练总览</h1><small id="counts" aria-live="polite"></small></div>
+<div class="toolbar"><select id="period" aria-label="日期范围"><option value="0">全部日期</option><option value="1">最近一天</option><option value="7">近 7 天</option><option value="30">近 30 天</option></select><select id="server" aria-label="服务器"></select><select id="weapon" aria-label="武器"></select><input type="search" id="q" placeholder="搜索对手、UID、地图、日期或武器" aria-label="搜索战绩"><button id="reset">重置</button></div>
+<div id="dashboard"></div>
+<details><summary>统计口径与数据来源</summary><div class="hint">
+<p>时间均取自本地日志，以最新记录日期计算最近 N 天。筛选后按总命中数 ÷ 总发数计算。霰弹单列命中发数和伤害。事件直读取自游戏伤害通知，血盾估算来自旧记录或兼容模式。已确认命中但伤害为零的武器小局不参与伤害比例。命中排行仅统计新版，明细中 ≈ 表示由旧日志单发命中回调补记。只记录命中次数的旧霰弹数据在历史明细标注“旧命中”，不参与两项比例。旧昵称 * 来自唯一命中目标推断。相同 UID 合并，无 UID 时按昵称分组，可能有重名。</p>
+<p>首中耗时从小局第一枪到第一次可归因伤害回调，包含网络和弹道延迟。中位数仅使用有命中的样本，≈ 表示旧调试时间估算。弹匣分析从 v0.3 开始。按普通枪弹匣容量四等分，分母是各段实际消耗，回调匹配此前最近的未配对位置，延迟可造成段间偏移。</p>
+<p>一梭击杀率为估算。分母是普通枪满弹匣起手、结局为 KILL 或 SELF_DOWN 的新版 1v1 小局。v0.5 优先按击杀事件判定，缺少标志时保留血盾估算，单独击倒不算击杀。无法归属弹匣的击杀事件不纳入。分子要求击杀来自首个弹匣、本局只使用同一连续弹匣、有命中、未观察到近战或爆炸等其他伤害。换枪或补弹后继续开火算失败。弹量回写和未观测的伤害可能影响判断。按武器筛选时，首中与一梭按起手枪统计。明细中的开火对账显示客户端预测攻击次数与弹匣消耗，差异不改变正式战绩。</p>
+<p>连续训练按相邻小局结算间隔不超过 10 分钟划分，时长从首次结算算起，跨图可以连续。热身和疲劳是分段表现的描述，受对手、枪型和样本量影响。图表中的横线表示数据不足。</p>
+</div></details>
+<footer>本地离线报告 · 双击「查看战绩.cmd」刷新最新战绩　 /　HitAccuracy 客户端 0.5.2 · 面板 0.6.2</footer></main>
+<script type="application/json" id="data"><!--DATA--></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), games=JSON.parse($('data').textContent);
+const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
+const fmt=n=>n.toLocaleString('zh-CN'), pct=(a,b)=>b?(100*a/b).toFixed(1)+'%':'—';
+const ratio=t=>pct(t.h,t.s), empty=(text,sub='')=>'<div class="empty"><b>'+text+'</b>'+sub+'</div>';
+const names={r97:'R-99',volt_smg:'Volt',pdw:'Prowler',rspn101:'R-301',vinson:'Flatline',energy_ar:'Havoc',wingman:'Wingman',mastiff:'Mastiff',shotgun:'EVA-8',energy_shotgun:'Peacekeeper'};
+const legacyShell=(w,n)=>!n&&['shotgun','mastiff','energy_shotgun'].includes(w);
+const gun=w=>Object.hasOwn(names,w)?names[w]:w, uid=r=>r.uid&&!['0','-1'].includes(r.uid)?r.uid:'';
+let tab=0, page=0, trend='30', minW=50, minO=3, minShots=50, selected='', display=[], all=[], byGame=[];
+for(const [id,[server,map,rows]] of games.entries()){
+ byGame[id]=rows.map(([time,name,uid,inferred,reason,weapons,first,clip,mags,old,opening,outcome,quality,suspect],i)=>{
+ const text=[time,server,map,name,uid,...weapons.flatMap(w=>[w[0],gun(w[0])])].join(' ').toLowerCase();
+ return {id,time,server,map,name,uid,inferred,reason,weapons,first,clip,mags,old,opening,outcome,quality,suspect,num:i+1,text,ts:Date.parse(time.replace(' ','T')+'Z')};
+ });
+ for(const row of byGame[id])all.push(row);
+}
+all.sort((a,b)=>a.ts-b.ts);
+let prior=-Infinity, start=0, session=0;
+for(const r of all){
+ if(r.ts-prior>600000){start=r.ts;session++}
+ prior=r.ts;r.session=session;r.minute=(r.ts-start)/60000;
+}
+const latest=all.at(-1)?.time;
+$('last').textContent=latest?'最近对局　'+latest:'尚无记录';
+function options(id,head,values,format){
+ $(id).add(new Option(head,''));
+ for(const v of [...new Set(values)].sort()) $(id).add(new Option(format(v),v));
+}
+options('weapon','全部武器',all.flatMap(r=>r.weapons.map(w=>w[0])),gun);
+options('server','全部服务器',games.map(g=>g[0]),s=>s);
+function total(rows,w=selected){
+ let h=0,s=0,d=0,m=0,n=0,sh=0,sn=0,missing=0;
+ for(const r of rows)for(const [name,a,b,c,hits,old] of r.weapons){
+  if((w&&name!==w)||legacyShell(name,c)) continue;
+  if(c){
+   n+=c;
+   if(hits!=null&&!old){sh+=hits;sn+=c}
+   if(hits>0&&!a){missing+=c;continue}
+   d+=a;m+=b;
+  }else{h+=a;s+=b}
+ }
+ return {h,s,d,m,n,sh,sn,missing};
+}
+function shellRate(t){return t.m?pct(t.d,t.m):t.missing?'伤害未采到':'—'}
+function timing(rows,w=selected){
+ const group=rows.filter(r=>!w||r.opening===w), times=group.filter(r=>r.first!=null&&r.first>=0).map(r=>r.first).sort((a,b)=>a-b);
+ const eligible=group.filter(r=>r.clip===0||r.clip===1), k=eligible.reduce((a,r)=>a+r.clip,0),n=times.length;
+ return {med:n?Math.round((times[n>>1]+times[(n-1)>>1])/2):null,n,k,den:eligible.length,miss:group.filter(r=>r.first===-1).length,old:group.filter(r=>r.old).length};
+}
+function metrics(u){
+ const t=total(display);
+ const cards=[['普通枪命中率',ratio(t),fmt(t.h)+' 命中 / '+fmt(t.s)+' 发'],['首次命中 · 中位耗时',u.med===null?'—':u.med+' <sub>ms</sub>',u.n?u.n+' 次首中 · '+u.old+' 次旧日志估算': '暂无首中样本'],['一梭击杀率 · 估算',pct(u.k,u.den),u.den?u.k+' 次一梭 / '+u.den+' 个有效小局':'等待新版满弹匣对局'],['霰弹伤害达成率',pct(t.d,t.m),t.n?(t.m?fmt(t.d)+' / '+fmt(t.m)+' 伤害':'')+(t.missing?' 缺采样 '+t.missing+' 发':'')+(t.sn?' · 命中 '+t.sh+'/'+t.sn:''):'无霰弹记录']];
+ return '<div class="metrics">'+cards.map(([k,v,f])=>'<div class="card"><div class="muted">'+k+'</div><div class="kpi">'+v+'</div><small>'+f+'</small></div>').join('')+'</div>';
+}
+function card(title,body,control=''){return '<section class="card"><div class="spread"><h2>'+title+'</h2>'+control+'</div>'+body+'</section>'}
+function chooser(id,items,value){return '<select aria-label="统计范围" id="'+id+'">'+items.map(([v,t])=>'<option value="'+v+'" '+(String(v)===String(value)?'selected':'')+'>'+t+'</option>').join('')+'</select>'}
+function table(head,rows){return '<div class="scroll"><table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
+function bar(name,a,b,color='var(--green)',note=''){
+ return '<div class="barline"><div>'+name+'<small>'+a+' / '+b+'</small></div><div><div class="track"><div style="background:'+color+';width:'+Math.min(100,b?100*a/b:0)+'%"></div></div><small>'+note+'</small></div><b>'+pct(a,b)+'</b></div>';
+}
+function trendCard(){
+ const series=[], list=display.map(r=>({...total([r]),time:r.time})).filter(t=>t.s);
+ if(trend==='day'){
+ for(const t of list){
+ const label=t.time.slice(0,10);
+ if(series.at(-1)?.label!==label)series.push({label,h:0,s:0});
+ series.at(-1).h+=t.h;series.at(-1).s+=t.s;
+ }
+ }else{
+ let h=0,s=0,win=Math.min(+trend,list.length);
+ list.forEach((t,i)=>{
+ h+=t.h;s+=t.s;
+ if(i>=win){h-=list[i-win].h;s-=list[i-win].s}
+ if(i>=win-1)series.push({h,s,label:t.time+' · 第 '+(i+1)+' 局'});
+ });
+ }
+ const pick=chooser('trend',[[30,'滚动 30 局'],[100,'滚动 100 局'],['day','按日汇总']],trend);
+ if(!series.length)return card('命中率成长曲线',empty('没有普通枪样本'),pick);
+ const points=series.map(t=>t.h/t.s*100),lo=Math.max(0,Math.floor(points.reduce((a,b)=>Math.min(a,b),100)/5)*5-5),hi=Math.min(100,Math.ceil(points.reduce((a,b)=>Math.max(a,b),0)/5)*5+5);
+ const x=i=>points.length===1?370:44+i*642/(points.length-1),y=v=>192-(v-lo)*168/(hi-lo);
+ const path=points.map((v,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(v).toFixed(1)).join(' ');
+ let grid='';
+ for(let i=0;i<5;i++){let v=lo+(hi-lo)*i/4;grid+='<path d="M44 '+y(v)+'H686" stroke="#303b47"/><text x="0" y="'+(y(v)+4)+'">'+Math.round(v)+'%</text>'}
+ for(const i of new Set([0,Math.floor(points.length/2),points.length-1])){
+ let label=series[i].label;grid+='<text text-anchor="'+(points.length===1?'middle':i===0?'start':i===points.length-1?'end':'middle')+'" x="'+x(i)+'" y="218">'+label.slice(5,trend==='day'?10:16)+'</text>';
+ }
+ const svg='<svg viewBox="0 0 700 230" class="plot" id="plot" tabindex="0" role="img" aria-label="命中率趋势，方向键查看数值" fill="#a5b6cb" font-size="12"><defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#65e2bf" stop-opacity=".28"/><stop offset="1" stop-color="#65e2bf" stop-opacity="0"/></linearGradient></defs>'+grid+'<path fill="url(#fill)" d="'+path+' L'+x(points.length-1)+' 192 H'+x(0)+'Z"/><path fill="none" stroke="#7af0cd" stroke-width="2.6" stroke-linejoin="round" d="'+path+'"/><path stroke="#7af0cd" stroke-dasharray="4 4" id="cursor"/><circle id="dot" r="5" fill="#7af0cd" stroke="#10161d" stroke-width="2"/></svg>';
+ trendCard.mount=()=>{
+ let at=points.length-1;
+ function show(i){at=Math.min(points.length-1,Math.max(0,i));const p=series[at];$('cursor').setAttribute('d','M'+x(at)+' 24V192');$('dot').setAttribute('cx',x(at));$('dot').setAttribute('cy',y(points[at]));$('value').textContent=p.label+'　'+ratio(p)+'　'+p.h+'/'+p.s}
+ show(at);
+ $('plot').onpointermove=e=>{let b=e.currentTarget.getBoundingClientRect();show(Math.round(((e.clientX-b.left)*700/b.width-44)/642*(points.length-1)))};
+ $('plot').onkeydown=e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();show(at+(e.key==='ArrowRight'?1:-1))}};
+ };
+ return card('命中率成长曲线','<p>普通枪 · '+(trend==='day'?'按天合计':'每点最近 '+Math.min(+trend,list.length)+' 个有效小局')+' · 悬停查看明细</p>'+svg+'<div class="chartinfo" id="value"></div>',pick);
+}
+function fatigue(){
+ const bins=Array.from({length:7},()=>[]);
+ display.forEach(r=>{if(total([r]).s)bins[Math.min(6,Math.floor(r.minute/10))].push(r)});
+ let bars='',best=null;
+ bins.forEach((rows,i)=>{
+ const t=total(rows);if(!t.s)return;
+ const name=i===6?'60+ 分钟':i*10+'–'+(i+1)*10+' 分';
+ bars+=bar(name,t.h,t.s,i<2?'var(--blue)':i>=4?'var(--orange)':'var(--green)',rows.length+' 局 · '+new Set(rows.map(r=>r.session)).size+' 次训练');
+ if(t.s>=100&&(!best||t.h/t.s>best.v))best={name,v:t.h/t.s};
+ });
+ return card('热身与疲劳','<p>每 10 分钟分段 · 间隔超过 10 分钟重新计时</p>'+ (bars||empty('没有普通枪样本'))+(best?'<p>样本 ≥100 发的最高段　<i>'+best.name+' · '+(best.v*100).toFixed(1)+'%</i></p>':''));
+}
+function stages(){
+ const sums=[[0,0],[0,0],[0,0],[0,0]];let n=0;
+ for(const r of display)for(const [name,bins] of r.mags){
+ if(selected&&selected!==name)continue;n++;
+ bins.forEach(([a,b],i)=>{sums[i][0]+=a;sums[i][1]+=b});
+ }
+ const text=n?sums.map(([a,b],i)=>bar(['前 25%','25–50%','50–75%','后 25%'][i],a,b,'var(--blue)')).join(''):empty('暂无弹匣位置样本','新版普通枪开火后采集，旧日志缺少起始弹量');
+ return card('弹匣分段命中率','<p>按容量四等分 · '+n+' 段连续射击 · 顶部可切换武器</p>'+text+'<p>按观测到的命中位置估算，空白段没有射击。</p>');
+}
+function firstHit(stats){
+ let limits=[150,300,500,1000,Infinity],b=[0,0,0,0,0],s=stats;
+ for(const r of display)if((!selected||r.opening===selected)&&r.first!=null&&r.first>=0)b[limits.findIndex(x=>r.first<x)]++;
+ return card('首中耗时分布','<p>从第一枪到首个有效伤害回调 · 含网络延迟</p>'+(s.n?b.map((n,i)=>bar(['&lt;150 ms','150–299','300–499','500–999','≥1 秒'][i],n,s.n,'var(--orange)')).join(''):empty('暂无有效首中样本'))+'<p>另有 '+s.miss+' 局已采集但没有确认命中。旧日志未记录的情况不推算。</p>');
+}
+function weaponRanks(){
+ const groups=new Map();
+ for(const r of display)for(const [name,a,b,n] of r.weapons){
+ if(legacyShell(name,n))continue;
+ if(selected&&name!==selected)continue;
+ if(!groups.has(name))groups.set(name,new Set());
+ groups.get(name).add(r);
+ }
+ const items=[...groups].map(([w,set])=>{const rows=[...set],t=total(rows,w);return {w,rows,t,u:timing(rows,w)}});
+ let guns=items.filter(o=>o.t.s&&o.t.s>=minW).sort((a,b)=>b.t.h/b.t.s-a.t.h/a.t.s||b.t.s-a.t.s);
+ const shells=items.filter(o=>o.t.n).sort((a,b)=>(b.t.m?b.t.d/b.t.m:-1)-(a.t.m?a.t.d/a.t.m:-1));
+ let html=card('武器熟练度排行','<p>普通枪按累计命中率降序 · 点击枪名查看该武器的分段与趋势</p>'+(guns.length?table(['排名','武器','小局','命中 / 发数','命中率','首中中位数','一梭击杀率'],guns.map(({w,t,u,rows},i)=>[
+ '<span class="rank">'+String(i+1).padStart(2,'0')+'</span>','<button class="link" data-weapon="'+esc(w)+'">'+esc(gun(w))+'</button><small>'+esc(w)+'</small>',rows.length,fmt(t.h)+' / '+fmt(t.s),'<i class="num">'+ratio(t)+'</i>',u.med==null?'—':u.med+' ms',pct(u.k,u.den)+(u.den?'<small>'+u.k+'/'+u.den+'</small>':'')])):empty('暂无达到门槛的普通枪','可降低最低发数或调整筛选')),chooser('minW',[[1,'所有样本'],[50,'至少 50 发'],[200,'至少 200 发'],[500,'至少 500 发']],minW));
+ if(shells.length)html+='<div style="margin-top:14px">'+card('霰弹伤害排行',table(['武器','小局','发数','新版命中 / 发数','记录 / 理论伤害','伤害达成率'],shells.map(({w,t,rows})=>[esc(gun(w)),rows.length,t.n,t.sn?t.sh+' / '+t.sn+' · '+pct(t.sh,t.sn):'—',t.m?t.d+' / '+t.m:'—',shellRate(t)])))+'</div>';
+ return html;
+}
+function rivals(){
+ const groups=new Map();
+ for(const r of display){
+ if(!r.name&&!uid(r)||!total([r]).s)continue;
+ const key=uid(r)?'id:'+uid(r):'name:'+r.name;
+ if(!groups.has(key))groups.set(key,[]);
+ groups.get(key).push(r);
+ }
+ const list=[...groups.values()].map(rows=>({rows,t:total(rows),r:rows.at(-1)})).filter(x=>x.rows.length>=minO&&x.t.s>=minShots).sort((a,b)=>a.t.h/a.t.s-b.t.h/b.t.s||b.t.s-a.t.s);
+ const base=total(display);
+ const body=list.length?table(['排名','对手 / UID','交手','命中 / 发数','对其命中率','对比当前平均','最近交手'],list.map(({rows,t,r},i)=>{
+ const diff=100*(t.h/t.s-base.h/base.s);
+ return [i+1,'<button class="link" data-rival="'+esc(uid(r)||r.name)+'">'+esc(r.name||uid(r))+(r.inferred?' *':'')+'</button><small>'+esc(uid(r)||'按昵称分组')+'</small>',rows.length,t.h+' / '+t.s,'<b class="orange">'+ratio(t)+'</b>',(diff>0?'+':'')+diff.toFixed(1)+' 个百分点',r.time];
+ })):empty('暂无达到门槛的对手','试试降低交手次数或最低发数');
+ return card('最难命中的对手','<p>普通枪命中率从低到高 · 仅计有普通枪射击的小局 · 点击对手查看交手记录</p>'+body, '<div class="flex">'+chooser('minO',[[1,'至少 1 局'],[3,'至少 3 局'],[5,'至少 5 局'],[10,'至少 10 局']],minO)+chooser('minShots',[[1,'所有发数'],[50,'至少 50 发'],[100,'至少 100 发'],[300,'至少 300 发']],minShots)+'</div>');
+}
+function chips(rows){
+ const g=new Map();
+ for(const r of rows)for(const [raw,a,b,n,hits,old,source] of r.weapons){
+  const w=legacyShell(raw,n)?gun(raw)+' · 旧命中':raw;
+  if(!g.has(w))g.set(w,{a:0,b:0,n:0,h:0,s:0,old:0,missing:0,direct:0});
+  const v=g.get(w);v.n+=n;if(source==='EVENT')v.direct+=n;
+  if(old)v.old++;else if(hits!=null){v.h+=hits;v.s+=n}
+  if(n&&hits>0&&!a)v.missing+=n;
+  else{v.a+=a;v.b+=b}
+ }
+ return '<div class="chips">'+[...g].map(([w,v])=>{
+  const hit=(v.s?' · 命中 '+v.h+'/'+v.s:'')+(v.old?' · ≈ 旧日志命中 '+v.old+' 发':'');
+  const dmg=v.b?(v.n?(v.direct===v.n?' · 事件直读':v.direct?' · 混合来源':' · 血盾估算'):'')+'　'+pct(v.a,v.b)+'　'+v.a+'/'+v.b:'';
+  return '<span class="chip">'+esc(gun(w))+hit+'<small>'+dmg+(v.missing?' · 伤害未采到 '+v.missing+' 发':'')+(v.n?' · 共 '+v.n+' 发':'')+'</small></span>';
+ }).join('')+'</div>';
+}
+function resultDetail(r){
+ const [source,knock]=r.outcome||[];
+ const labels=[];
+ if(knock)labels.push('击倒');
+ if(source==='EVENT')labels.push('击杀 · 事件');
+ else if(source==='HP')labels.push('击杀 · 血盾估算');
+ else if(r.reason==='SELF_DOWN')labels.push('自身死亡');
+ else if(r.reason==='KILL')labels.push('击杀 · 旧记录');
+ return labels.length?'<small>'+labels.join(' / ')+'</small>':'';
+}
+function qualityDetail(r){
+ if(!r.quality)return '';
+ const [route,signal,split,missing,ambiguous]=r.quality;
+ const note=['无伤害样本','伤害直读','兼容回调','混合来源'][route];
+ const issues=missing+ambiguous;
+ return '<details><summary>采集 · '+note+(issues?' · 未归属 '+issues:'')+'</summary><div class="hint">'+
+ (signal?'已收到回合通知':'回合轮询')+' · 合并破盾回调 '+split+' 对<br>无匹配射击 '+missing+' 次 · 多枪来源不明 '+ambiguous+' 次</div></details>';
+}
+function auditDetail(r){
+ const audit=r.outcome?.[2];
+ if(!audit?.length)return '';
+ return '<details><summary>开火对账 · '+(audit.some(([,a,b])=>a!==b)?'有差异':'一致')+'</summary><div class="hint">'+audit.map(([w,a,b])=>esc(gun(w))+'　预测 '+a+' 次 / 弹匣 '+b+' 发').join('<br>')+'</div></details>';
+}
+function magDetail(r){
+ const note=r.suspect?.length?'<small>'+r.suspect.map(w=>esc(gun(w))).join('、')+' 连续重复短段，已排除该枪分段和本局一梭统计</small>':'';
+ if(!r.mags.length)return note;
+ return note+'<details><summary>弹匣四段 · '+r.mags.length+' 组</summary><div class="hint">'+r.mags.map(([w,bins],i)=>'#'+(i+1)+' '+esc(gun(w))+'　'+bins.map(([a,b])=>b?pct(a,b)+' ('+a+'/'+b+')':'—').join(' · ')).join('<br>')+'</div></details>';
+}
+function roundTable(rows){
+ return table(['小局','结算时间','对手 / UID · 结果','普通枪','霰弹伤害','首中','一梭','武器明细'],rows.map(r=>{
+ const v=total([r],'');
+ return ['#'+r.num,r.time,esc(r.name||'未知')+(r.inferred?' *':'')+'<small>'+esc(uid(r))+'</small>'+resultDetail(r),ratio(v),shellRate(v),r.first==null?'—':r.first<0?'未命中':(r.old?'≈':'')+r.first+' ms',r.clip===1?'<i>成功</i>':r.clip===0?'未达成':'—',chips([r])+qualityDetail(r)+magDetail(r)+auditDetail(r)];
+ }));
+}
+function historyView(){
+ const groups=new Map();
+ for(const r of display){if(!groups.has(r.id))groups.set(r.id,[]);groups.get(r.id).push(r)}
+ const list=[...groups].reverse(), pages=Math.ceil(list.length/8);
+ const visible=list.slice(page*8,page*8+8);
+ historyView.mount=()=>{
+  for(const el of document.querySelectorAll('details[data-game-rows]')){
+   el.ontoggle=()=>{
+    if(!el.open)return;
+    el.ontoggle=null;
+    el.insertAdjacentHTML('beforeend',roundTable(visible[+el.dataset.gameRows][1]));
+   };
+  }
+ };
+ const matches=visible.map(([id,rows],idx)=>{
+ const full=byGame[id],a=full[0],z=full.at(-1),t=total(full,''),u=timing(full,'');
+ return '<details '+(!idx?'open':'data-game-rows="'+idx+'"')+'><summary><time>'+esc(a.time)+' – '+esc(z.time.slice(0,10)===a.time.slice(0,10)?z.time.slice(11):z.time)+'</time><b>'+esc(a.server)+'</b>　<small>'+esc(a.map)+'</small><div>整场 '+full.length+' 局 · 匹配 '+rows.length+' 局　　 命中 <i>'+ratio(t)+'</i> '+t.h+'/'+t.s+'　霰弹 '+pct(t.d,t.m)+'　首中 '+(u.med==null?'—':u.med+' ms')+'　一梭 '+pct(u.k,u.den)+'</div>'+chips(full)+'</summary>'+(idx?'':roundTable(rows))+'</details>';
+ }).join('');
+ return '<p>整场汇总包含本场全部已记录数据，明细仅列匹配的小局。兼容模式下霰弹伤害按血盾差估算。— 表示无数据或不符合统计条件。</p>'+matches+(pages>1?'<div class="flex pager"><button data-page="-1" '+(page?'':'disabled')+'>上一页</button>'+(page+1)+' / '+pages+'<button data-page="1" '+(page+1>=pages?'disabled':'')+'>下一页</button></div>':'');
+}
+function draw(){
+ selected=$('weapon').value;
+ const server=$('server').value,days=+$('period').value,words=$('q').value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+ const cutoff=latest&&days?Date.parse(latest.slice(0,10)+'T00:00:00Z')-(days-1)*86400000:-Infinity;
+ display=all.filter(r=>r.ts>=cutoff&&(!server||r.server===server)&&(!selected||r.weapons.some(w=>w[0]===selected))&&words.every(k=>r.text.includes(k)));
+ document.querySelectorAll('nav button').forEach((el,i)=>{el.classList.toggle('active',tab===i);if(tab===i)$('title').textContent=el.textContent});
+ $('counts').textContent=new Set(display.map(r=>r.id)).size+' 场　/　'+fmt(display.length)+' 小局　/　'+new Set(display.map(r=>r.session)).size+' 次训练';
+ if(!display.length){$('dashboard').innerHTML=empty(all.length?'没有匹配的小局':'暂无对局记录',all.length?'调整筛选条件或点击重置':'完成一场对局后双击「查看战绩.cmd」');return}
+ trendCard.mount=null;
+ const stats=timing(display);
+ let html=metrics(stats);
+ if(tab===0)html+='<div class="grid wide">'+trendCard()+fatigue()+'</div><div class="grid">'+firstHit(stats)+stages()+'</div>';
+ if(tab===1)html+='<div class="grid">'+stages()+trendCard()+'</div>'+weaponRanks();
+ if(tab===2)html+=rivals();
+ if(tab===3)html+=historyView();
+ $('dashboard').innerHTML=html;
+ if($('plot'))trendCard.mount();
+ if(tab===3)historyView.mount();
+}
+function refresh(){page=0;draw()}
+document.addEventListener('change',e=>{
+ switch(e.target.id){
+ case 'trend':trend=e.target.value;break;
+ case 'minO':minO=+e.target.value;break;
+ case 'minShots':minShots=+e.target.value;break;
+ case 'minW':minW=+e.target.value;break;
+ case 'period':case 'weapon':case 'server':break;
+ default:return;
+ }
+ refresh();
+});
+document.addEventListener('click',e=>{
+ const el=e.target.closest('button');if(!el)return;
+ const d=el.dataset;
+ if(d.page){page+=+d.page;draw();window.scrollTo(0,0);return}
+ if(d.tab!==undefined)tab=+d.tab;
+ if(d.weapon){$('weapon').value=d.weapon;window.scrollTo(0,0)}
+ if(d.rival){$('q').value=d.rival;tab=3;window.scrollTo(0,0)}
+ if(el.id==='reset'){$('weapon').value=$('server').value=$('q').value='';$('period').value='0';minO=3;minShots=minW=50}
+ refresh();
+});
+let debounce;
+$('q').addEventListener('input',()=>{clearTimeout(debounce);debounce=setTimeout(refresh,130)});
+draw();
+</script></body></html>

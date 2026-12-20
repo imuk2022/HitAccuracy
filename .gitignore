@@ -1,0 +1,9 @@
+history*.json
+server_labels.json
+战绩.html
+backups/
+__pycache__/
+*.log
+*.zip
+*.orig
+*.pyc

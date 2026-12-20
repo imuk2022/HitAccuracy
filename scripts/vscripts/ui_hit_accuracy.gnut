@@ -1,0 +1,43 @@
+#if UI
+global function UICodeCallback_HitAccuracy_ModInit
+
+// 原版连接按钮会记录服务器名，双击列表行则直接连接。
+// 只监听双击，不执行连接操作，也不覆盖原版菜单脚本。
+void function UICodeCallback_HitAccuracy_ModInit()
+{
+	thread HA_AttachServerBrowser()
+}
+
+void function HA_AttachServerBrowser()
+{
+	WaitFrame()
+	while ( !( "ServerBrowserPanel" in uiGlobal.panels ) )
+		wait 0.5
+
+	foreach ( var button in GetElementsByClassname( GetMenu( "LobbyMenu" ), "ServBtn" ) )
+		Hud_AddEventHandler( button, UIE_DOUBLECLICK, HA_ServerDoubleClick )
+}
+
+void function HA_ServerDoubleClick( var button )
+{
+	if ( GetConVarInt( "hap_log" ) == 0 )
+		return
+
+	// 行号只用于定位当前显示的文本。滚动或筛选后，行号不等于服务器 ID。
+	var panel = GetPanel( "ServerBrowserPanel" )
+	int row = Hud_GetScriptID( button ).tointeger()
+	string shown = Hud_GetUTF8Text( Hud_GetChild( panel, "ServerName" + row ) )
+	int count = MS_GetServerCount()
+	for ( int i = 0; i < count; i++ )
+	{
+		string serverName = GetServerName( i )
+		if ( serverName != "" && serverName == shown )
+		{
+			printt( "[HA2] BROWSER " + serverName )
+			return
+		}
+	}
+
+	printt( "[HA2] BROWSER_UNKNOWN" )
+}
+#endif

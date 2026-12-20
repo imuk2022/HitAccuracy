@@ -1,0 +1,11 @@
+When: "CLIENT"
+Scripts:
+[
+    cl_hit_accuracy.gnut
+]
+
+When: "UI"
+Scripts:
+[
+    ui_hit_accuracy.gnut
+]

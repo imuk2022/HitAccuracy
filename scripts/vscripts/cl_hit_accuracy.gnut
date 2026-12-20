@@ -1,0 +1,2213 @@
+#if CLIENT
+global function ClientCodeCallback_HitAccuracy_ModInit
+global function HA_ReceiveDamage
+global function HA_DuelChanged
+global function HA_PairChanged
+global function HA_AuditAttack
+
+const int HA_DF_KILL = 33554432
+const int HA_DF_KNOCK = 16777216
+const int HA_DF_SHIELD_BREAK = 128
+const int HA_DF_BYPASS_SHIELD = 32
+const int HA_DF_SHOTGUN = 67108864
+
+// damage flags, copied from platform/scripts/codeconsts_client.txt (DF_EXPLOSION 2048, DF_MELEE 4096,
+// DF_DOOMED_HEALTH_LOSS 268435456) so this file has no compile time dependency on that file
+const int HA_DF_EXPLOSION = 2048
+const int HA_DF_MELEE = 4096
+const int HA_DF_DOOMED = 268435456
+
+// e1v1State of the 1v1 modes, copied as numbers from gamemodes/fs_tdm/sh_gamemode_fsdm.nut
+// (INVALID -1, CHARSELECT 0, PREMATCH 1, MATCH_START 2, WAITING 3, SEQUENCE 4, MATCHING 5,
+// RESTING 6, RECAP 7, SPECTATING 8). the enum itself only exists in the script set of flowstate
+// modes, so naming it here would fail to compile on a map that does not load those scripts
+const int HA_1V1_MATCH_START = 2
+const int HA_1V1_SEQUENCE = 4
+const int HA_1V1_WAIT_LG = 3 // EUW x76: 5 -> 3 -> 5
+const int HA_1V1_MATCHING = 5
+
+// how long a victim's health drop is ignored after a non gun damage event (melee finish, blast).
+// the game may apply that damage a frame or two after the callback, so a plain rebase is not enough
+const float HA_IGNORE_GRACE = 0.15
+
+// if the game state never reads as Playing on this map, unlock the round signals anyway once the
+// player has been alive this long inside the current client VM
+const float HA_UNLOCK_FALLBACK = 5.0
+
+// HAND EDITABLE polling rates, in seconds. the watcher itself still runs once per frame, because
+// shot detection reads the clip counter and a hit has to be settled on the frame it arrives; what
+// is throttled here is only work that is allowed to be a tick late.
+//   HA_SIGNAL_POLL   round signal net vars (FSDM state / 1v1 state / round timer) + net var unlock
+//   HA_TRIGGER_POLL  the hap_print / hap_reset console triggers
+//   HA_SETTINGS_POLL how often the convars are copied into the cached settings
+// a round boundary read up to one HA_SIGNAL_POLL late still settles the same round, and the popup
+// is driven by the pendingEnd slot (frame rate), not by these polls
+const float HA_SIGNAL_POLL = 0.05
+const float HA_TRIGGER_POLL = 0.1
+const float HA_SETTINGS_POLL = 1.0
+
+// 每批弹药具有独立的时间和可用发数。按观测顺序入队。
+struct HAMagazine
+{
+	string weaponName
+	int capacity
+	int startAmmo
+	int fired = 0
+	array<int> hitMarks
+}
+
+struct HAShotBatch
+{
+	bool shellConfirmed = false
+	entity sourceWeapon = null
+	int magIndex = -1
+	string weaponName
+	float firedAt
+	int remaining
+	int lastShot
+}
+
+struct HAVictimSample
+{
+	entity victim
+	int baseline
+	float lastHit
+	string weaponName
+	float ignoreUntil = 0.0
+}
+
+struct HAHudRow
+{
+	string weapon
+	int hits
+	int shots
+}
+
+// 结算时只遍历一次统计表。弹窗、控制台和两种日志共用同一份结果。
+struct HAReport
+{
+	array<HAHudRow> rows
+	int gunShots = 0
+	int gunHits = 0
+	int shellShots = 0
+	int shellHits = 0
+	int shellMax = 0
+	int shellDealt = 0
+	bool missingDamage = false
+	string displayLines = ""
+	string logLines = ""
+}
+
+struct
+{
+	// current round
+	int roundNum = 0
+	float roundStartedAt = 0.0
+	bool roundActive = false
+	int rShots = 0
+	int rHits = 0
+	bool duelMode = false
+	bool duelEvents = false
+	bool killEvent = false
+	bool knockEvent = false
+	int lethalMag = -1
+	bool audit = false
+	table<string, int> attacks
+	string opponentName = ""
+	string opponentUID = ""
+	table<string, int> rWShots
+	table<string, int> rWHits
+
+	// multi pellet weapons are scored by damage, not by hit count, so they get their own tables and
+	// never share a percentage with the single shot ones (see HA_ShellFullDamage)
+	bool directDamage = false
+	table<string, float> shellAmounts
+	table<string, int> rWDmg
+	table<string, int> wMaxDrop
+
+	// whole match (sum of every round of this match, aggregated as totals, not averaged percents)
+	bool matchEnded = false
+	int mShots = 0
+	int mHits = 0
+	table<string, int> mWShots
+	table<string, int> mWHits
+	table<string, int> mWDmg
+
+	array<HAVictimSample> samples
+
+	// 仅保留最近一次有普通枪批次的破盾溢伤，供紧邻的第二条通知核对。
+	entity breakVictim = null
+	vector breakPosition
+	float breakTime = -1.0
+	int breakShots = 0
+	int breakMag = -1
+	float debugHitAt = -1.0
+	entity debugVictim = null
+	vector debugPosition
+	int debugType = 0
+	string debugWeapon = ""
+
+	array<var> popupParts
+	var popupTopo
+	array<HAReport> lastResults
+	int lastHudRound = 0
+	bool roundPopup = false
+	float popupSince = 0.0
+	float popupUntil = 0.0
+	float popupReadUntil = 0.0
+	string lastTitle = ""
+	string lastDetails = ""
+
+	// shot detection
+	entity lastWeapon = null
+	bool reportedClipError = false
+	int lastClip = 0
+	string lastWeaponName = ""
+
+	array<HAShotBatch> batches
+	array<HAMagazine> magazines
+	bool newMagazine = true
+	int matchingStarts = 0
+	bool skipMagazine = false
+	bool uncertainClip = false
+	bool training = false
+	bool otherDamage = false
+	float firstFire = 0.0
+	int firstHitMs = -1
+
+	// boundary detection
+	int lastGameState = -1
+
+	// round mode signals: flowstate tdm keeps a global net int, the 1v1 modes keep a per player one
+	int lastFsdm = -1
+	bool haveFsdm = false
+	int last1v1 = -1
+	// 首发快照在结算后保留到下局，用来识别没有观察到等待状态的连续匹配。
+	bool duelSnapshot = false
+	bool hadEnemy = false
+	entity duelEnemy = null
+	entity duelPrimary = null
+	entity duelSecondary = null
+	bool hadBothGuns = false
+	bool sawDuelDeath = false
+	bool reportedClosedDamage = false
+
+	// 本地实体失效后重新检查网络变量的可用性。
+	bool flowMode = false
+	bool netReady = false
+
+	// fallback unlock bookkeeping: "player has been alive for a while in this VM"
+	bool sawAlive = false
+	float firstAliveTime = 0.0
+
+	// flowstate round timer, used by the scenario / ctf style round modes
+	bool haveTimer = false
+	bool timerRunning = false
+
+	// a victim that reached 0 hp ends the duel; settled on the next frame from the watcher so the
+	// sampling loop can never re-enter the settlement while it is walking its arrays. both sides use
+	// this one slot: "KILL" = their health hit zero, "SELF_DOWN" = ours did
+	string pendingEnd = ""
+
+	// liveness beacon (console readable, so it works even when printt is not visible)
+	int beat = 0
+	float nextBeat = 0.0
+
+	// cached convars: the window is consulted on every shot, every hit and every sample, and the
+	// debug / enabled flags are consulted on every damage callback, so they are read back once per
+	// HA_SETTINGS_POLL instead of once per use
+	bool enabled = true
+	bool debug = false
+	float window = 0.4
+	float nextSettingsAt = 0.0
+
+	// caches that are constant for the life of this client VM: weapon short names and the hand
+	// editable shell table, so neither a string slice nor a chain of string compares is repeated
+	table<string, string> shortNames
+	table<string, int> shellFull
+
+	// poll timers for the throttled work
+	float nextSignalPoll = 0.0
+	float nextTriggerPoll = 0.0
+} file
+
+// 插件入口（R5Reloaded 按约定名调用）。这里只做三件事：置探针、注册回调、拉起轮询线程。
+// 任何需要实体或全局 net var 的读取都不能放在这里，必须留到轮询线程并先过 HA_EntitiesReady 门
+void function ClientCodeCallback_HitAccuracy_ModInit()
+{
+	// 1 = entry point was reached, 2 = init finished. read it back from the console with hap_ready
+	SetConVarInt( "hap_ready", 1 )
+
+	// every convar is registered from mod.vdf before this runs, so the cache can be filled here
+	HA_RefreshSettings( Time() )
+
+	AddLocalPlayerDidDamageCallback( HA_OnDidDamage )
+	AddCallback_OnSelectedWeaponChanged( HA_SelectedWeaponChanged )
+	thread HA_Watcher()
+
+	// every engine hook is registered from its own thread, and only hooks that exist in the
+	// client script scope are used here; the watcher polls the same information as a fallback
+	thread HA_RegisterLifeCallbacks()
+	thread HA_RegisterGameStateCallbacks()
+
+	SetConVarInt( "hap_ready", 2 )
+	printt( "[HA] loaded v2 mod=0.5.6" )
+}
+
+// 生命状态回调：死亡与重生。重生是本 build 上最可靠的回合边界（赢下 duel 后也会重生）
+void function HA_RegisterLifeCallbacks()
+{
+	AddCallback_OnYouDied( HA_OnYouDied )
+	AddCallback_OnYouRespawned( HA_OnYouRespawned )
+}
+
+// 游戏状态回调：逐个枚举显式注册。引擎的回调只能覆盖"已知会变化"的状态，
+// 所以状态转移同时还有一条每帧轮询兜底（两者共用 HA_ConsiderGameState 去重）
+void function HA_RegisterGameStateCallbacks()
+{
+	AddCallback_GameStateEnter( eGameState.Playing, HA_OnGameStateEnter )
+	AddCallback_GameStateEnter( eGameState.SuddenDeath, HA_OnGameStateEnter )
+	AddCallback_GameStateEnter( eGameState.WinnerDetermined, HA_OnGameStateEnter )
+	AddCallback_GameStateEnter( eGameState.Epilogue, HA_OnGameStateEnter )
+	AddCallback_GameStateEnter( eGameState.Postmatch, HA_OnGameStateEnter )
+	AddCallback_GameStateEnter( eGameState.SwitchingSides, HA_OnGameStateEnter )
+	AddCallback_GameStateEnter( eGameState.Prematch, HA_OnGameStateEnter )
+	AddCallback_GameStateEnter( eGameState.WaitingForPlayers, HA_OnGameStateEnter )
+}
+
+// 只读取 _remote_functions_mp.gnut 在当前模式注册的网络变量。
+// 配对状态和对手实体只在 fs_dm 的 1v1 分支存在。
+void function HA_PollRoundSignals( entity player, float now )
+{
+	// unlock the net var reads once: a round end can arrive together with a game state change, so
+	// testing the state every frame throws the transition away. the fallback covers maps where the
+	// game state never reads as Playing
+	if ( !file.netReady )
+	{
+		int gs = GetGameState()
+		bool byState = HA_StateIsActive( gs )
+		bool byAlive = file.sawAlive && now - file.firstAliveTime >= HA_UNLOCK_FALLBACK
+
+		if ( !byState && !byAlive )
+			return
+
+		int mode = Gamemode()
+		if ( mode < 0 )
+			return
+
+		file.flowMode = mode == eGamemodes.fs_dm || mode == eGamemodes.CUSTOM_CTF
+		file.duelMode = mode == eGamemodes.fs_dm && g_bIs1v1GameType()
+		file.netReady = true
+
+		if ( HA_DebugOn() )
+			HA_Dbg( format( "net vars unlocked  reason=%s  gs=%s  aliveFor=%d",
+				byState ? "gamestate" : "alive_fallback", HA_StateName( gs ), int( now - file.firstAliveTime ) ) )
+	}
+
+	if ( !file.flowMode )
+		return
+
+	HA_PollFsdmState()
+	if ( file.duelMode )
+		HA_Poll1v1State( player )
+
+	HA_PollRoundTimer()
+	if ( file.duelMode && file.enabled )
+		HA_CheckPair( player )
+}
+
+// flowstate tdm style rounds: 0 = in progress, 1 = next round
+// flowstate TDM 回合信号：0 = 本回合进行中（开始新回合），非 0 = 进下一回合（结束回合）
+void function HA_PollFsdmState()
+{
+	int st = GetGlobalNetInt( "FSDM_GameState" )
+
+	if ( !file.haveFsdm )
+	{
+		file.haveFsdm = true
+		file.lastFsdm = st
+
+		if ( HA_DebugOn() )
+			HA_Dbg( format( "fsdm round state watch start  fsdm=%d", st ) )
+
+		return
+	}
+
+	if ( st == file.lastFsdm )
+		return
+
+	if ( HA_DebugOn() )
+		HA_Dbg( format( "fsdm round state %d -> %d", file.lastFsdm, st ) )
+
+	file.lastFsdm = st
+
+	if ( st == 0 )
+		HA_BeginRound( "FSDM_STATE" )
+	else
+		HA_EndRound( "FSDM_ROUND_END", true )
+}
+
+// 常规路径保留状态边沿。短暂等待可能被快照跳过，连续挑战也可能保持 MATCHING。
+void function HA_Poll1v1State( entity player )
+{
+	int st = player.GetPlayerNetInt( "FS_1v1_PlayerState" )
+
+	if ( file.last1v1 < 0 )
+	{
+		file.last1v1 = st
+
+		if ( HA_DebugOn() )
+			HA_Dbg( format( "1v1 player state watch start  st=%d", st ) )
+
+		return
+	}
+
+	if ( st == file.last1v1 )
+		return
+
+	if ( HA_DebugOn() )
+	{
+		bool fighting = ( st == HA_1V1_MATCH_START || st == HA_1V1_SEQUENCE )
+		HA_Dbg( format( "1v1 player state %d -> %d  fight=%d", file.last1v1, st, fighting ? 1 : 0 ) )
+	}
+
+	file.last1v1 = st
+
+	if ( file.roundActive )
+		HA_EndRound( "1V1_STATE", true )
+
+	HA_BeginRound( "1V1_STATE" )
+}
+
+void function HA_ClearDuelSnapshot()
+{
+	file.duelSnapshot = false
+	file.hadEnemy = false
+	file.duelEnemy = null
+	file.duelPrimary = null
+	file.duelSecondary = null
+	file.hadBothGuns = false
+}
+
+// 首发记录两个固定槽位。换主手、换弹或同一把枪改变弹量都不改变这份快照。
+void function HA_CaptureDuel( entity player )
+{
+	if ( !file.netReady || !file.duelMode )
+		return
+
+	file.duelSnapshot = true
+	file.duelPrimary = player.GetNormalWeapon( WEAPON_INVENTORY_SLOT_PRIMARY_0 )
+	file.duelSecondary = player.GetNormalWeapon( WEAPON_INVENTORY_SLOT_PRIMARY_1 )
+	file.hadBothGuns = IsValid( file.duelPrimary ) && IsValid( file.duelSecondary )
+	entity enemy = player.GetPlayerNetEnt( "FSDM_1v1_Enemy" )
+	if ( IsValid( enemy ) && enemy != player && enemy.IsPlayer() )
+	{
+		file.duelEnemy = enemy
+		file.hadEnemy = true
+		if ( HA_LogEnabled() )
+			HA_SaveOpponent( enemy )
+	}
+}
+
+// 由已解锁的 1v1 低频轮询调用。保留已结束对局的快照，但不恢复其射击名额。
+void function HA_CheckPair( entity player )
+{
+	if ( file.matchEnded || file.pendingEnd != "" || file.last1v1 != HA_1V1_MATCHING || file.lastFsdm != 0 )
+		return
+	if ( !file.duelSnapshot || ( file.haveTimer && !file.timerRunning ) )
+		return
+
+	entity enemy = player.GetPlayerNetEnt( "FSDM_1v1_Enemy" )
+	bool paired = IsValid( enemy ) && enemy != player && enemy.IsPlayer()
+	bool changed = paired && file.hadEnemy && file.duelEnemy != enemy
+	if ( paired && !file.hadEnemy && file.roundActive )
+	{
+		file.duelEnemy = enemy
+		file.hadEnemy = true
+		if ( file.opponentName == "" && HA_LogEnabled() )
+			HA_SaveOpponent( enemy )
+	}
+
+	if ( !changed && file.roundActive && ( !file.hadBothGuns || IsValid( file.duelPrimary ) || IsValid( file.duelSecondary ) ) )
+		return
+
+	entity first = player.GetNormalWeapon( WEAPON_INVENTORY_SLOT_PRIMARY_0 )
+	entity second = player.GetNormalWeapon( WEAPON_INVENTORY_SLOT_PRIMARY_1 )
+	bool replaced = file.hadBothGuns && IsValid( first ) && IsValid( second ) &&
+		first != file.duelPrimary && first != file.duelSecondary &&
+		second != file.duelPrimary && second != file.duelSecondary
+	if ( !changed && !replaced )
+		return
+	// 配对字段短暂为空时，仅允许两把新枪一起唤醒已结束的小局。
+	if ( !paired && file.roundActive )
+		return
+	if ( !HA_StateIsActive( GetGameState() ) || !IsAlive( player ) || ( paired && !IsAlive( enemy ) ) )
+		return
+
+	string source = changed ? "DUEL_ENEMY" : "DUEL_LOADOUT"
+	if ( file.roundActive )
+		HA_EndRound( source, true )
+	HA_BeginRound( source )
+}
+
+// scenario / ctf style round modes move the flowstate round timer instead: a positive value means
+// the round is running, an explicit -1 means it was cleared. 0 means "not set", which is ignored so
+// a timer that merely ran out cannot be mistaken for a round end
+// scenario / CTF 类回合信号：计时器 >0 表示回合在跑，明确 -1 表示被清空（回合结束），
+// 0 表示"还没设置"——忽略 0，避免一个自然走完的计时器被误判成回合结束
+void function HA_PollRoundTimer()
+{
+	float t = GetGlobalNetTime( "flowstate_DMRoundEndTime" )
+	if ( t == 0.0 )
+		return
+
+	bool running = t > 0.0
+
+	if ( !file.haveTimer )
+	{
+		file.haveTimer = true
+		file.timerRunning = running
+
+		if ( HA_DebugOn() )
+			HA_Dbg( format( "round timer watch start  t=%d", int( t ) ) )
+
+		return
+	}
+
+	if ( running == file.timerRunning )
+		return
+
+	file.timerRunning = running
+
+	if ( HA_DebugOn() )
+		HA_Dbg( format( "round timer running=%d  t=%d", running ? 1 : 0, int( t ) ) )
+
+	if ( running )
+		HA_BeginRound( "ROUND_TIMER" )
+	else if ( t < 0.0 )
+		HA_EndRound( "ROUND_TIMER_END", true )
+}
+
+// entity creation gate shared by everything that touches the game state or a global net var.
+// only the player entity is checked on purpose: it appears once the entity system is up, and it
+// keeps the gate itself free of any call that could have the same restriction
+// 实体门：只检查本地玩家实体是否有效。实体系统就绪后玩家实体才会出现，
+// 所以这个门本身不调用任何同样受"实体创建前不可用"限制的接口
+bool function HA_EntitiesReady()
+{
+	entity player = GetLocalClientPlayer()
+	return IsValid( player )
+}
+
+// 与自动轮询共用相同的模式限制，避免手动诊断时访问未注册字段。
+bool function HA_CanReadNetVars()
+{
+	if ( !HA_EntitiesReady() )
+		return false
+
+	return file.netReady && file.flowMode
+}
+
+// ---------------------------------------------------------------- settings
+
+// convar -> cached field. every hot path below reads the field, so the cost of a convar lookup moved
+// from "per shot / per hit / per frame" to once per HA_SETTINGS_POLL second
+// convar -> 缓存字段：把 convar 查询的代价从"每次射击 / 每次命中 / 每帧"降到每 HA_SETTINGS_POLL 一次
+void function HA_RefreshSettings( float now )
+{
+	file.nextSettingsAt = now + HA_SETTINGS_POLL
+	bool enabled = GetConVarInt( "hap_enabled" ) != 0
+	if ( file.enabled && !enabled )
+	{
+		HA_ClearPopup()
+		file.sawDuelDeath = false
+		HA_ClearDuelSnapshot()
+		HA_ClearTracking()
+	}
+
+	file.enabled = enabled
+	file.debug = GetConVarInt( "hap_debug" ) != 0
+	file.audit = GetConVarInt( "hap_audit" ) != 0 && HA_LogEnabled()
+	file.window = float( GetConVarInt( "hap_window_ms" ) ) / 1000.0
+}
+
+// 下面三个开关：前两个读缓存字段（热路径每次都用），hap_min_shots 只在回合结算时用一次，所以现查
+bool function HA_Enabled()
+{
+	return file.enabled
+}
+
+bool function HA_DebugOn()
+{
+	return file.debug
+}
+
+int function HA_MinShots()
+{
+	return GetConVarInt( "hap_min_shots" )
+}
+
+// 调试打印的唯一出口：所有调试输出都必须先过这道门，否则关掉 hap_debug 就还有字符串拼接的开销
+void function HA_Dbg( string msg )
+{
+	if ( !HA_DebugOn() )
+		return
+
+	printt( "[HA][DBG] " + msg )
+}
+
+// ---------------------------------------------------------------- boundaries
+
+// "比赛正在进行"：只有这两个状态下计数才有意义
+bool function HA_StateIsActive( int gs )
+{
+	return gs == eGameState.Playing || gs == eGameState.SuddenDeath
+}
+
+// "比赛已结束"：结算 / 收尾 / 赛后 / 选图，进入其中任一状态就做整场汇总
+bool function HA_StateIsMatchOver( int gs )
+{
+	return gs == eGameState.WinnerDetermined || gs == eGameState.Epilogue || gs == eGameState.Postmatch || gs == eGameState.MapVoting
+}
+
+// 状态码 -> 可读名。只用于日志和诊断串，未命中的值原样打印成 unknown(N)
+string function HA_StateName( int gs )
+{
+	switch ( gs )
+	{
+		case eGameState.WaitingForCustomStart: return "WaitingForCustomStart"
+		case eGameState.WaitingForPlayers: return "WaitingForPlayers"
+		case eGameState.PickLoadout: return "PickLoadout"
+		case eGameState.Prematch: return "Prematch"
+		case eGameState.Playing: return "Playing"
+		case eGameState.SuddenDeath: return "SuddenDeath"
+		case eGameState.SwitchingSides: return "SwitchingSides"
+		case eGameState.WinnerDetermined: return "WinnerDetermined"
+		case eGameState.Epilogue: return "Epilogue"
+		case eGameState.Postmatch: return "Postmatch"
+		case eGameState.MapVoting: return "MapVoting"
+	}
+
+	return format( "unknown(%d)", gs )
+}
+
+// 引擎回调入口：只转调，所有判断都放在 HA_ConsiderGameState 里，保证回调与轮询走同一条路径
+void function HA_OnGameStateEnter()
+{
+	HA_ConsiderGameState( "callback" )
+}
+
+// 自己死了 = 本回合结束。注意只按"谁的血归零"打标签，不根据回调里的 killer 猜胜负
+void function HA_OnYouDied( entity attacker, float healthFrac, int damageSourceId, float recentHealthDamage )
+{
+	// labelled by whose health reached zero, not by who won: the callback itself carries the killer,
+	// but guessing "win/lose" from it is exactly the kind of inference that was wrong before
+	HA_EndRound( "SELF_DOWN", true )
+}
+
+// 重生 = 结束旧回合 + 开始新回合。0.5s 内的重复触发直接忽略，
+// 免得同一个重生回调被连发两次、把刚开的新回合又清成空回合
+void function HA_OnYouRespawned()
+{
+	// a respawn is the most reliable round boundary on this build: the log shows "round N start
+	// src=RESPAWN" at every duel start, including after a round you won without dying. a respawn
+	// within half a second of the last start is ignored so a double fired callback cannot wipe a
+	// freshly started round
+	if ( file.roundActive && Time() - file.roundStartedAt < 0.5 )
+		return
+
+	if ( file.roundActive )
+		HA_EndRound( "RESPAWN", true )
+
+	HA_BeginRound( "RESPAWN" )
+}
+
+// single entry point for both the engine callback and the per-frame fallback, so a state
+// transition is acted on exactly once even when both see it
+// 游戏状态转移的唯一处理点（引擎回调 + 每帧轮询都进这里，靠 lastGameState 去重）：
+// 离开比赛状态先结束回合，进入比赛状态再开回合，进入结束状态做整场汇总
+void function HA_ConsiderGameState( string source )
+{
+	int gs = GetGameState()
+	if ( gs == file.lastGameState )
+		return
+
+	int old = file.lastGameState
+	file.lastGameState = gs
+
+	if ( HA_DebugOn() )
+		HA_Dbg( format( "gamestate %s -> %s (%s)", HA_StateName( old ), HA_StateName( gs ), source ) )
+
+	if ( HA_StateIsMatchOver( gs ) )
+		HA_FinishMatch( "GAMESTATE" )
+	else if ( HA_StateIsActive( gs ) )
+		HA_BeginRound( "GAMESTATE" )
+	else if ( file.roundActive )
+		HA_EndRound( "GAMESTATE", true )
+}
+
+// 只清理会影响下一次归因的状态。已结算的统计表仍可供输出和 hap_print 使用。
+void function HA_ClearTracking()
+{
+	file.pendingEnd = ""
+	file.breakVictim = null
+	file.debugHitAt = -1.0
+	file.debugVictim = null
+	file.lastWeapon = null
+	file.lastWeaponName = ""
+	file.lastClip = 0
+	file.batches.clear()
+	file.newMagazine = true
+	file.matchingStarts = 0
+	file.skipMagazine = false
+	file.samples.clear()
+}
+
+void function HA_ClearRound()
+{
+	HA_ClearTracking()
+	HA_ClearDuelSnapshot()
+	file.reportedClosedDamage = false
+	file.reportedClipError = false
+	file.magazines.clear()
+	file.uncertainClip = false
+	file.training = false
+	file.firstHitMs = -1
+	file.killEvent = false
+	file.knockEvent = false
+	file.lethalMag = -1
+	file.attacks.clear()
+	file.otherDamage = false
+	file.opponentName = ""
+	file.opponentUID = ""
+	file.rShots = 0
+	file.rHits = 0
+	file.rWShots.clear()
+	file.rWHits.clear()
+	file.rWDmg.clear()
+	file.shellAmounts.clear()
+}
+
+// 新回合尽早建立弹匣基线，不能拿上一局的余弹做差。
+void function HA_BeginRound( string source )
+{
+	if ( !HA_Enabled() )
+		return
+
+	if ( file.roundActive )
+		return
+
+	// counting must not depend on the game state: on some maps it never reads as Playing, and the
+	// module then produced no numbers at all. the entity gate is the only precondition left
+	entity player = GetLocalClientPlayer()
+	if ( !IsValid( player ) )
+		return
+
+	// 结算画面仍可能收到重生或配对信号，等下一场正式进入游戏后才清空整场。
+	if ( file.matchEnded )
+	{
+		if ( !HA_StateIsActive( GetGameState() ) )
+			return
+
+		HA_ResetMatch()
+	}
+
+	// 统一在旧局结算后处理提示，覆盖状态不变的直接重生，等待区仍保留阅读时间。
+	if ( file.duelMode && file.last1v1 == HA_1V1_MATCHING )
+		HA_NextDuelPopup()
+	HA_ClearRound()
+	file.roundActive = true
+	file.roundNum++
+	file.roundStartedAt = Time()
+	HA_PollShots( player, IsAlive( player ), file.roundStartedAt )
+
+	if ( HA_DebugOn() )
+		HA_Dbg( format( "round %d start  src=%s  gs=%s  alive=%d  t=%d", file.roundNum, source,
+			HA_StateName( GetGameState() ), HA_AliveFlag(), int( file.roundStartedAt ) ) )
+}
+
+// 结束本回合：先吃掉采样表里还没结算的血量差，再自检、判空回合、最后输出。
+// 顺序不能反——先清采样表就会丢掉回合末尾那几滴血
+void function HA_EndRound( string reason, bool showPopup )
+{
+	if ( !file.roundActive )
+		return
+
+	file.roundActive = false
+	// Preserve a lethal flag if a respawn or state edge arrives before the watcher.
+	if ( file.killEvent )
+		reason = "KILL"
+	if ( file.rShots <= 0 && file.attacks.len() > 0 && HA_LogEnabled() )
+		HA_LogAudit( "[HA2] AUDIT_EMPTY" )
+	HA_AttributeDamage( Time() )
+	HA_ClearTracking()
+
+	if ( HA_DebugOn() )
+		HA_Dbg( format( "round %d end  reason=%s  path=%s  gs=%s  alive=%d  t=%d  shots=%d  hits=%d",
+			file.roundNum, reason, HA_RoundEndPath(), HA_StateName( GetGameState() ), HA_AliveFlag(),
+			int( file.roundStartedAt ), file.rShots, file.rHits ) )
+
+	// the settlement may only ever print numbers belonging to this round; hits without shots can only
+	// come from data that leaked in from another round, so it is reported instead of displayed
+	if ( file.rHits > 0 && file.rShots <= 0 && HA_DebugOn() )
+		HA_Dbg( format( "INVARIANT_VIOLATION  round %d: hits=%d but shots=%d", file.roundNum, file.rHits, file.rShots ) )
+
+	// 空回合不计数。显示阈值只控制公告，不影响战绩或回合编号。
+	if ( file.rShots <= 0 )
+	{
+		file.roundNum--
+		return
+	}
+
+	HAReport report = HA_BuildReport( file.rWShots, file.rWHits, file.rWDmg )
+	if ( HA_LogEnabled() )
+		HA_LogRound( reason, report )
+
+	if ( file.rShots >= HA_MinShots() )
+		HA_PrintRound( report, showPopup )
+}
+
+// which of the two respawn paths this round ended on, so the log can be lined up per round
+// 这次回合是"仍在比赛状态、靠重生直接开下一局"，还是"先退回大厅 / 结算屏"，只给日志对账用
+string function HA_RoundEndPath()
+{
+	if ( HA_StateIsActive( GetGameState() ) )
+		return "direct_respawn" // still playing: next round starts on respawn
+
+	return "gamestate_exit" // game state left the match, i.e. back to lobby / result screen first
+}
+
+// 当前是否存活，1/0 用于日志与诊断串（避免每处都写一遍 IsValid + IsAlive）
+int function HA_AliveFlag()
+{
+	entity player = GetLocalClientPlayer()
+	if ( IsValid( player ) && IsAlive( player ) )
+		return 1
+
+	return 0
+}
+
+// 整场结束：先收回仍在进行的回合（不弹窗，避免两个弹窗抢屏），再输出整场汇总
+void function HA_FinishMatch( string source )
+{
+	if ( file.matchEnded )
+		return
+
+	file.matchEnded = true
+
+	if ( file.roundActive )
+		HA_EndRound( "MATCH_END", false )
+
+	if ( HA_DebugOn() )
+		HA_Dbg( format( "match end  src=%s  gs=%s  shots=%d  hits=%d",
+			source, HA_StateName( GetGameState() ), file.mShots, file.mHits ) )
+
+	HA_PrintMatch( true )
+	printt( "[HA2] END" )
+}
+
+// 清空整场累计（比赛级表 + 回合编号）。新比赛开始时由 HA_BeginRound 自动调用
+void function HA_ResetMatch()
+{
+	file.sawDuelDeath = false
+	file.lastTitle = ""
+	file.lastDetails = ""
+	file.lastResults.clear()
+	file.lastHudRound = 0
+	file.matchEnded = false
+	file.mShots = 0
+	file.mHits = 0
+	file.mWShots.clear()
+	file.mWHits.clear()
+	file.mWDmg.clear()
+	file.wMaxDrop.clear()
+
+	file.roundNum = 0
+}
+
+// hap_reset 触发：整场累计 + 当前回合 + 采样表全清，并把回合状态置为"未开始"等下一个边界信号
+void function HA_ResetAll()
+{
+	printt( "[HA2] RESET" )
+	HA_ClearPopup()
+	HA_ResetMatch()
+	file.roundActive = false
+	HA_ClearRound()
+
+	HA_Dbg( "counters reset from the console" )
+}
+
+// ---------------------------------------------------------------- shot counting
+
+// 射击检测：主手弹匣的减少量就是"扣了 n 次扳机"。换枪只重定基线——
+// 另一把枪的残弹和这一把无关，跨武器做差会凭空造出一批射击
+bool function HA_WaitingLG( entity player )
+{
+	if ( !file.duelMode || ( file.lastWeaponName != "mp_weapon_lightninggun" && file.lastWeaponName != "lightninggun" ) )
+		return false
+
+	// Read only on LG fire/damage. The periodic state poll can lag a transition.
+	return player.GetPlayerNetInt( "FS_1v1_PlayerState" ) == HA_1V1_WAIT_LG
+}
+
+// Flowstate owns registration. Wake the watcher after the current snapshot has applied.
+void function HA_DuelChanged( entity player, bool changed )
+{
+	if ( !changed || !file.duelMode || !IsValid( player ) || player != GetLocalClientPlayer() )
+		return
+
+	if ( !file.duelEvents && HA_LogEnabled() )
+		printt( "[HA2] DUEL_CALLBACK ACTIVE" )
+	file.duelEvents = true
+	file.nextSignalPoll = 0.0
+}
+
+void function HA_PairChanged( entity player, entity opponent, bool changed )
+{
+	if ( !changed || !file.duelMode || !IsValid( player ) || player != GetLocalClientPlayer() )
+		return
+
+	file.nextSignalPoll = 0.0
+	// Never overwrite an established pairing during teardown.
+	if ( file.roundActive && file.rShots > 0 && file.opponentName == "" && HA_LogEnabled() &&
+		IsValid( opponent ) && opponent != player && player.GetPlayerNetInt( "FS_1v1_PlayerState" ) == file.last1v1 )
+		HA_SaveOpponent( opponent )
+}
+
+void function HA_SelectedWeaponChanged( entity selectedWeapon )
+{
+	if ( !file.roundActive || !file.enabled || !file.netReady || !IsValid( selectedWeapon ) )
+		return
+
+	entity player = GetLocalClientPlayer()
+	if ( IsValid( player ) && player == GetLocalViewPlayer() && selectedWeapon == player.GetActiveWeapon( eActiveInventorySlot.mainHand ) )
+		HA_PollShots( player, IsAlive( player ), Time() )
+}
+
+// Independent predicted attack count. Never writes shot, hit or magazine statistics.
+void function HA_AuditAttack( entity weapon )
+{
+	if ( !file.audit || !file.enabled || !file.roundActive || !IsValid( weapon ) )
+		return
+
+	entity player = GetLocalClientPlayer()
+	if ( !IsValid( player ) || weapon.GetWeaponOwner() != player || player != GetLocalViewPlayer() )
+		return
+
+	string name = weapon.GetWeaponClassName()
+	if ( file.duelMode && ( name == "mp_weapon_lightninggun" || name == "lightninggun" ) &&
+		player.GetPlayerNetInt( "FS_1v1_PlayerState" ) == HA_1V1_WAIT_LG )
+		return
+
+	HA_EnsureIntKey( file.attacks, name )
+	file.attacks[ name ] += 1
+}
+
+// 仅围住武器读取。切换视角、断线或回收实体时，保留已结算数据和待处理命中。
+void function HA_ClipError( string stage )
+{
+	if ( file.reportedClipError )
+		return
+	file.reportedClipError = true
+	if ( HA_DebugOn() )
+		HA_Dbg( format( "clip read failed  stage=%s  round=%d", stage, file.roundNum ) )
+}
+
+void function HA_PollShots( entity player, bool alive, float now )
+{
+	// 致死回调已补读过弹匣。回调到 watcher 收尾之间的后续扣弹不属于本局。
+	if ( !file.roundActive || file.killEvent )
+		return
+
+	if ( !alive || !HA_Enabled() || !IsValid( player ) || !IsLocalClientPlayer( player ) || player != GetLocalViewPlayer() )
+	{
+		file.lastWeapon = null
+		return
+	}
+
+	entity weapon = null
+	int clip = -1
+	try
+	{
+		weapon = player.GetActiveWeapon( eActiveInventorySlot.mainHand )
+		if ( !IsValid( weapon ) || weapon.GetWeaponOwner() != player )
+		{
+			file.lastWeapon = null
+			return
+		}
+
+		if ( weapon != file.lastWeapon )
+			file.lastWeaponName = weapon.GetWeaponClassName()
+		if ( file.lastWeaponName == "mp_weapon_melee_survival" )
+		{
+			file.lastWeapon = weapon
+			return
+		}
+		clip = weapon.GetWeaponPrimaryClipCount()
+	}
+	catch ( error )
+	{
+		file.lastWeapon = null
+		HA_ClipError( "count" )
+		return
+	}
+	if ( clip < 0 )
+	{
+		file.lastWeapon = null
+		return
+	}
+
+	if ( weapon != file.lastWeapon )
+	{
+		// weapon switch / pickup: only rebase, the clip of another gun says nothing about this one.
+		// the class name is taken here once, so a shot does not have to ask the engine again
+		file.newMagazine = true
+		file.matchingStarts = 0
+		file.skipMagazine = false
+		file.lastWeapon = weapon
+		file.lastClip = clip
+		return
+	}
+
+	int delta = file.lastClip - clip
+	file.lastClip = clip
+
+	if ( delta < 0 )
+		file.newMagazine = true
+	if ( delta <= 0 || HA_WaitingLG( player ) )
+		return
+
+	// 首发也遵守同一阅读期限，不能把刚提交的提示提前清掉。
+	if ( file.rShots == 0 && file.roundPopup )
+		HA_NextDuelPopup()
+
+	HA_RecordBurst( weapon, clip + delta, delta, now )
+
+	if ( file.rShots == 0 )
+		HA_CaptureDuel( player )
+
+	HA_AddShots( file.lastWeaponName, delta, now )
+}
+
+// 每个连续弹匣只在首发读取容量。只存整数，位置匹配和分段放到离线查看器。
+void function HA_RecordBurst( entity weapon, int before, int delta, float now )
+{
+	if ( file.rShots == 0 )
+	{
+		file.firstFire = now
+		file.training = HA_LogEnabled() && GetConVarInt( "hap_training" ) != 0
+	}
+
+	if ( !file.training || file.skipMagazine )
+		return
+
+	if ( file.newMagazine )
+	{
+		// 同一实体连续四段同起点、每段仅 1–2 发。保留四段供离线识别，
+		// 后续只记射击批次，切枪后重新采集。不能据此推算真实换弹位置。
+		int capacity = 0
+		try
+		{
+			capacity = weapon.GetWeaponPrimaryClipCountMax()
+		}
+		catch ( error )
+		{
+			// 弹量差已确认，容量缺失时跳过本局训练分段，照常记录发数与命中。
+			file.training = false
+			file.uncertainClip = true
+			HA_ClipError( "capacity" )
+			return
+		}
+		if ( file.matchingStarts > 0 )
+		{
+			HAMagazine previous = file.magazines[ file.magazines.len() - 1 ]
+			if ( previous.startAmmo != before || previous.capacity != capacity || previous.fired > 2 )
+				file.matchingStarts = 0
+			else if ( file.matchingStarts >= 4 && capacity > 2 && before <= capacity &&
+				HA_ShellFull( file.lastWeaponName ) == 0 )
+			{
+				file.skipMagazine = true
+				file.uncertainClip = true
+				return
+			}
+		}
+		file.matchingStarts++
+		HAMagazine mag
+		mag.weaponName = file.lastWeaponName
+		mag.capacity = capacity
+		mag.startAmmo = before
+		file.magazines.append( mag )
+		file.newMagazine = false
+	}
+
+	int index = file.magazines.len() - 1
+	file.magazines[ index ].fired += delta
+}
+
+void function HA_LogTraining( string reason )
+{
+	if ( !file.training || file.magazines.len() == 0 )
+		return
+
+	// 仅纳入已观察到明确结局、普通枪满弹匣起手的 1v1。
+	HAMagazine firstMag = file.magazines[ 0 ]
+	int oneClip = -1
+	if ( !file.uncertainClip && file.duelMode && firstMag.capacity > 0 && firstMag.startAmmo == firstMag.capacity &&
+		HA_ShellFull( firstMag.weaponName ) == 0 && ( reason == "KILL" || reason == "SELF_DOWN" ) )
+	{
+		bool cleanKill = reason == "KILL" && file.magazines.len() == 1 && !file.otherDamage
+		if ( file.killEvent && file.lethalMag != 0 )
+			cleanKill = false
+		if ( !file.killEvent || file.lethalMag >= 0 )
+			oneClip = cleanKill && file.rHits > 0 && firstMag.fired <= firstMag.capacity ? 1 : 0
+	}
+
+	printt( format( "[HA2] TRAIN %d %d %s", file.firstHitMs, oneClip, HA_ShortName( firstMag.weaponName ) ) )
+	foreach ( mag in file.magazines )
+	{
+		if ( HA_ShellFull( mag.weaponName ) > 0 )
+			continue
+
+		string marks = ""
+		foreach ( pos in mag.hitMarks )
+			marks += format( " %d", pos )
+
+		printt( format( "[HA2] MAG %s %d %d %d%s", HA_ShortName( mag.weaponName ),
+			mag.capacity, mag.startAmmo, mag.fired, marks ) )
+	}
+}
+
+// 配对实体可能在死亡时被服务器清空，开火时就保存字符串。
+void function HA_SaveOpponent( entity opponent )
+{
+	if ( !IsValid( opponent ) || !opponent.IsPlayer() )
+		return
+
+	file.opponentName = opponent.GetPlayerName()
+	file.opponentUID = opponent.GetPlatformUID()
+}
+
+// 普通枪按顺序消耗。霰弹一发可能有多个回调，保留到窗口结束。
+void function HA_PruneShots( float now )
+{
+	// 只消耗队首，过期项也总在队首。首个有效批次之后无需再检查。
+	while ( file.batches.len() > 0 )
+	{
+		HAShotBatch first = file.batches[ 0 ]
+		if ( first.remaining > 0 && now - first.firedAt <= file.window )
+			break
+
+		file.batches.remove( 0 )
+	}
+}
+
+void function HA_AddShots( string weaponName, int bullets, float now )
+{
+	HA_EnsureWeapon( file.rWShots, file.rWHits, weaponName )
+	HA_EnsureWeapon( file.mWShots, file.mWHits, weaponName )
+
+	file.rWShots[ weaponName ] = file.rWShots[ weaponName ] + bullets
+	file.mWShots[ weaponName ] = file.mWShots[ weaponName ] + bullets
+	file.rShots = file.rShots + bullets
+	file.mShots = file.mShots + bullets
+
+	HA_PruneShots( now )
+	HAShotBatch record
+	if ( file.training && !file.skipMagazine )
+		record.magIndex = file.magazines.len() - 1
+	record.sourceWeapon = file.lastWeapon
+	record.weaponName = weaponName
+	record.firedAt = now
+	record.remaining = bullets
+	record.lastShot = file.rShots
+	file.batches.append( record )
+
+	if ( HA_DebugOn() )
+		HA_Dbg( format( "shot  %s  +%d  round=%d/%d  batches=%d", HA_ShortName( weaponName ), bullets,
+			file.rWHits[ weaponName ], file.rWShots[ weaponName ], file.batches.len() ) )
+}
+
+// 本语言里 t[k] = v 只能改已存在的键，新增键必须用 <- ，否则运行期抛
+// "The index ... does not exist"。所有统计表第一次写入前都先过这里，调用处才敢用 = 和 +=
+void function HA_EnsureIntKey( table<string, int> t, string key )
+{
+	if ( !( key in t ) )
+		t[ key ] <- 0
+}
+
+// 惰性建键：射击表和命中表必须同时存在同名键，后面的 += 才不会读到空值
+void function HA_EnsureWeapon( table<string, int> shots, table<string, int> hits, string weaponName )
+{
+	// 两张表各自补建，不再用"shots 有键就两张表都有键"的假设：否则 mWHits 先行建键时，
+	// 这里的 <- 会在已存在的键上再 newslot 一次而抛错
+	HA_EnsureIntKey( shots, weaponName )
+	HA_EnsureIntKey( hits, weaponName )
+}
+
+// ---------------------------------------------------------------- multi pellet weapons
+
+// HAND EDITABLE. full damage of ONE trigger pull of a multi pellet weapon = pellets x per pellet
+// damage. this number is the denominator of the damage based rate, so it must be a fixed value and
+// must not be learned from play (a rate over a learned maximum could never exceed 100%).
+//   mastiff         (mp_weapon_mastiff)        95
+//   shotgun  EVA-8  (mp_weapon_shotgun)        56
+//   energy_shotgun  (mp_weapon_energy_shotgun) 99   和平捍卫者
+// 类名对应关系（依据平台脚本）：
+//   mp_weapon_mastiff        = Mastiff     ui/menu_dev.nut:754/1211 "Shotgun: Mastiff" give mp_weapon_mastiff
+//   mp_weapon_shotgun        = EVA-8 Auto  ui/menu_dev.nut:751/1210 "Shotgun: EVA-8 Auto" give mp_weapon_shotgun
+//   mp_weapon_energy_shotgun = Peacekeeper ui/menu_dev.nut:753/1213 "Peacekeeper" give mp_weapon_energy_shotgun
+// 这三个数是用户给定的理论单次满伤，不从对局里学习（学出来的最大值会让命中率永远不超 100%）
+// 弹丸数 x 单弹丸伤害无法从脚本核实：weapons/mp_weapon_*.nut 只有逻辑，没有伤害数值
+// （伤害在武器设置 rpak 里），所以这三个分母只能手改 + 用日志校准
+// to correct one: play with hap_debug 1, read the "shell" line printed at round end, compare its
+// "max single sample" with the full value here, then edit the number in this function
+// 返回 0 表示"按单发武器统计"。参数是 GetWeaponClassName() 的返回值，平台上的类名形如
+// mp_weapon_mastiff，若这里的键匹配不到，该枪会被当单发武器算（用 hap_debug 的 shell 行核对）
+int function HA_ShellFullDamage( string weaponName )
+{
+	if ( weaponName == "mastiff" )
+		return 95
+
+	if ( weaponName == "shotgun" )
+		return 56
+
+	if ( weaponName == "energy_shotgun" )
+		return 99
+
+	return 0
+}
+
+// cached reader for the table above: the result is constant for the life of the client VM, and this
+// is asked on every sample and on every hit ("is this a multi pellet weapon?"), so the string
+// compares are done once per weapon name. edit HA_ShellFullDamage, then reload the mod / rejoin
+// 上表的缓存读法：结果在整个客户端 VM 生命周期内不变，而每次采样、每次命中都要问一次
+// "这是不是多弹丸武器"，所以字符串比较只做一次。改表后需要重载插件 / 重进对局
+int function HA_ShellFull( string weaponName )
+{
+	// GetWeaponClassName() 返回的是 mp_weapon_mastiff 这种全名，而上面的表用的是短名，
+	// 所以查表前先统一剥掉 mp_weapon_ 前缀（HA_ShortName 对短名原样返回，两种写法都能命中）。
+	// 这一步就是之前"霰弹完全没按伤害算"的根因：全名查短名表，永远匹配不上，于是回落到按次数
+	string key = HA_ShortName( weaponName )
+
+	if ( key in file.shellFull )
+		return file.shellFull[ key ]
+
+	int full = HA_ShellFullDamage( key )
+	file.shellFull[ key ] <- full
+
+	if ( HA_DebugOn() )
+		HA_Dbg( format( "weapon=%s  key=%s  shellFull=%d", weaponName, key, full ) )
+
+	return full
+}
+
+// Sum fractional pellet values before rounding to the integer report format.
+void function HA_AddEventDamage( string weaponName, float amount )
+{
+	if ( !( weaponName in file.shellAmounts ) )
+		file.shellAmounts[ weaponName ] <- 0.0
+
+	float before = file.shellAmounts[ weaponName ]
+	file.shellAmounts[ weaponName ] = before + amount
+	HA_AddShellDamage( weaponName, int( before + amount + 0.5 ) - int( before + 0.5 ) )
+	if ( HA_DebugOn() )
+		HA_Dbg( format( "shell event %s amount=%f total=%f", HA_ShortName( weaponName ), amount, before + amount ) )
+}
+
+void function HA_AddShellDamage( string weaponName, int damage )
+{
+	if ( damage <= 0 || !( weaponName in file.rWShots ) || file.rWShots[ weaponName ] <= 0 )
+		return
+
+	HA_EnsureIntKey( file.rWDmg, weaponName )
+	HA_EnsureIntKey( file.mWDmg, weaponName )
+	HA_EnsureIntKey( file.wMaxDrop, weaponName )
+
+	file.rWDmg[ weaponName ] = file.rWDmg[ weaponName ] + damage
+	file.mWDmg[ weaponName ] = file.mWDmg[ weaponName ] + damage
+
+	if ( damage > file.wMaxDrop[ weaponName ] )
+		file.wMaxDrop[ weaponName ] = damage
+}
+
+// ---------------------------------------------------------------- hit counting
+
+// Prefer an exact entity match, especially when switching weapons.
+int function HA_MatchShot( float now, entity sourceWeapon )
+{
+	HA_PruneShots( now )
+	if ( file.batches.len() == 0 )
+		return -1
+
+	if ( IsValid( sourceWeapon ) )
+	{
+		for ( int j = 0; j < file.batches.len(); j++ )
+		{
+			if ( file.batches[ j ].sourceWeapon == sourceWeapon && file.batches[ j ].remaining > 0 )
+				return j
+		}
+		return -1
+	}
+
+	string oldest = file.batches[ 0 ].weaponName
+	for ( int i = 1; i < file.batches.len(); i++ )
+	{
+		if ( file.batches[ i ].weaponName != oldest )
+		{
+			if ( HA_DebugOn() )
+				HA_Dbg( format( "hit ignored  ambiguous weapons  %s / %s",
+					HA_ShortName( oldest ), HA_ShortName( file.batches[ i ].weaponName ) ) )
+
+			return -2
+		}
+	}
+
+	return 0
+}
+
+// 普通枪每次只消费一个已匹配的名额，统计表由 HA_AddShots 同步建键。
+void function HA_AddHit( int batch, entity victim, int damageType, float now )
+{
+	string weaponName = file.batches[ batch ].weaponName
+	if ( HA_ShellFull( weaponName ) > 0 )
+	{
+		// Multiple pellets share the latest matching batch even after a switch.
+		int latest = file.batches.len() - 1
+		while ( latest > batch && file.batches[ latest ].weaponName != weaponName )
+			latest--
+		if ( !file.batches[ latest ].shellConfirmed )
+		{
+			file.batches[ latest ].shellConfirmed = true
+			file.rWHits[ weaponName ] += 1
+			file.mWHits[ weaponName ] += 1
+		}
+		return
+	}
+
+	if ( !( weaponName in file.rWShots ) || !( weaponName in file.rWHits ) )
+		return
+
+	if ( file.rWHits[ weaponName ] >= file.rWShots[ weaponName ] )
+		return
+
+	file.batches[ batch ].remaining = file.batches[ batch ].remaining - 1
+	file.rWHits[ weaponName ] = file.rWHits[ weaponName ] + 1
+	file.rHits = file.rHits + 1
+	int magIndex = file.batches[ batch ].magIndex
+	if ( magIndex >= 0 )
+		file.magazines[ magIndex ].hitMarks.append( file.magazines[ magIndex ].fired )
+	file.mWHits[ weaponName ] = file.mWHits[ weaponName ] + 1
+	file.mHits = file.mHits + 1
+
+	if ( HA_DebugOn() )
+	{
+		// 这是本局按扣弹顺序分配的名额，不能当作服务器子弹编号。
+		int credit = file.batches[ batch ].lastShot - file.batches[ batch ].remaining
+		int ageMs = int( ( now - file.batches[ batch ].firedAt ) * 1000.0 + 0.5 )
+		HA_Dbg( format( "hit   %s  %s  hits/shots=%d/%d  acc=%s  batchLeft=%d  credit=%d  ageMs=%d  type=%d",
+			HA_ShortName( weaponName ), victim.GetPlayerName(),
+			file.rWHits[ weaponName ], file.rWShots[ weaponName ],
+			HA_Pct( file.rWHits[ weaponName ], file.rWShots[ weaponName ] ), file.batches[ batch ].remaining,
+			credit, ageMs, damageType ) )
+	}
+}
+
+// ---------------------------------------------------------------- damage sampling
+
+// The client override calls this just before the vanilla callbacks.
+void function HA_ReceiveDamage( entity attacker, entity victim, int damageType, float amount, entity sourceWeapon )
+{
+	if ( !file.directDamage )
+	{
+		file.directDamage = true
+		printt( "[HA2] DAMAGE_SOURCE EVENT" )
+	}
+	HA_ProcessDamage( attacker, victim, damageType, amount, sourceWeapon, <0, 0, 0> )
+}
+
+void function HA_OnDidDamage( entity attacker, entity victim, vector damagePosition, int damageType )
+{
+	if ( !file.directDamage )
+		HA_ProcessDamage( attacker, victim, damageType, -1.0, null, damagePosition )
+}
+
+// 击杀、击倒与命中名额分开处理。破盾的第二条通知可以补充终结位。
+void function HA_ObserveOutcome( int damageType, int magIndex )
+{
+	if ( ( damageType & HA_DF_KNOCK ) != 0 )
+	{
+		file.knockEvent = true
+		if ( !file.killEvent && file.pendingEnd == "KILL" )
+			file.pendingEnd = ""
+	}
+	if ( ( damageType & HA_DF_KILL ) != 0 && !file.killEvent )
+	{
+		file.killEvent = true
+		file.lethalMag = magIndex
+		file.pendingEnd = "KILL"
+	}
+}
+
+void function HA_ProcessDamage( entity attacker, entity victim, int damageType, float amount, entity sourceWeapon, vector damagePosition )
+{
+	if ( !HA_Enabled() )
+		return
+	if ( !file.roundActive )
+	{
+		// 每段停采期最多记一次，区分迟到通知和可能漏掉的再匹配。不能用它补造发数。
+		if ( HA_DebugOn() && file.duelSnapshot && !file.reportedClosedDamage &&
+			IsValid( attacker ) && attacker == GetLocalClientPlayer() && IsValid( victim ) &&
+			victim.IsPlayer() && victim != attacker )
+		{
+			file.reportedClosedDamage = true
+			HA_Dbg( format( "damage while closed  round=%d  state=%d  type=%d", file.roundNum, file.last1v1, damageType ) )
+		}
+		return
+	}
+
+	entity previousBreak = file.breakVictim
+	file.breakVictim = null
+
+	if ( !IsValid( victim ) || !victim.IsPlayer() )
+		return
+
+	// self damage and team damage never belong in the numbers (1v1 has no team, this is just safe)
+	entity player = GetLocalClientPlayer()
+	if ( !IsValid( player ) || player != attacker || victim == attacker )
+		return
+
+	if ( victim.GetTeam() == attacker.GetTeam() )
+		return
+
+	float now = Time()
+
+	// explosions, melee and doomed health loss are not gun hits; letting them in was one of the
+	// reasons the rate read high, because a grenade thrown right after a burst could eat the
+	// remaining shot credit. the bits are flags, so a bullet hit never carries them
+	if ( ( damageType & HA_DF_EXPLOSION ) != 0 || ( damageType & HA_DF_MELEE ) != 0 || ( damageType & HA_DF_DOOMED ) != 0 )
+	{
+		// melee / blast is not a gun hit and must not spend shot credit. if the victim is being
+		// sampled anyway, mute its drops for a moment: the game may apply that damage one or two
+		// frames after this callback, and a plain rebase would still let it be counted as a gun hit
+		file.otherDamage = true
+		int j = HA_FindWatch( victim )
+		if ( j >= 0 )
+		{
+			file.samples[ j ].baseline = HA_PlayerHP( victim )
+			file.samples[ j ].ignoreUntil = now + HA_IGNORE_GRACE
+		}
+
+		if ( HA_DebugOn() )
+			HA_Dbg( format( "damage ignored  %s  type=%d (melee/blast, not a gun hit)", victim.GetPlayerName(), damageType ) )
+
+		return
+	}
+
+	// 回调可能早于本帧的 watcher。若弹匣已经变化，先入账；轮询再次读取时差值为 0。
+	HA_PollShots( player, IsAlive( player ), now )
+	if ( HA_WaitingLG( player ) )
+		return
+
+	// 快速再匹配后，上一位对手的迟到通知不能消耗新对手的弹药或触发结算。
+	if ( file.duelSnapshot && file.last1v1 == HA_1V1_MATCHING && file.hadEnemy && victim != file.duelEnemy )
+	{
+		if ( HA_DebugOn() )
+			HA_Dbg( "hit ignored  other duel opponent" )
+		return
+	}
+
+	if ( file.directDamage && amount <= 0.0 )
+		return
+
+	// PilotShieldModifyDamage 和 PlayerTookDamage 可对同一 damageInfo 各通知一次。
+	// 两次都可能带 DF_SHIELD_DAMAGE。先核对已入账的破盾，避免消耗下一发的名额。
+	bool spill = !file.directDamage && ( damageType & HA_DF_SHIELD_BREAK ) != 0 &&
+		( damageType & HA_DF_BYPASS_SHIELD ) != 0 && ( damageType & HA_DF_SHOTGUN ) == 0
+	if ( spill && previousBreak == victim && file.breakTime == now &&
+		file.breakPosition == damagePosition && file.breakShots == file.rShots )
+	{
+		HA_ObserveOutcome( damageType, file.breakMag )
+		if ( HA_DebugOn() )
+			HA_Dbg( format( "shield pair merged  type=%d  shots=%d", damageType, file.rShots ) )
+		return
+	}
+
+	int batch = HA_MatchShot( now, sourceWeapon )
+	if ( batch == -1 )
+	{
+		// 无射击记录的迟到事件不能在新局建立采样、触发 KILL 或延长旧采样。
+		if ( HA_DebugOn() )
+			HA_Dbg( "hit ignored  no fresh shot in this round" )
+
+		return
+	}
+
+	// 原生通知明确标为霰弹时，不能消耗切枪后仅剩的普通枪批次。
+	if ( batch >= 0 && ( damageType & HA_DF_SHOTGUN ) != 0 && HA_ShellFull( file.batches[ batch ].weaponName ) == 0 )
+	{
+		if ( HA_DebugOn() )
+			HA_Dbg( "hit ignored  shotgun flag on gun batch" )
+		batch = -2
+	}
+
+	if ( file.duelMode && file.opponentName == "" && HA_LogEnabled() )
+		HA_SaveOpponent( victim )
+
+	// 归属有歧义时仍保留终结标志，不能把击杀分给某个弹匣。
+	int magIndex = -1
+	if ( batch >= 0 )
+		magIndex = file.batches[ batch ].magIndex
+	HA_ObserveOutcome( damageType, magIndex )
+
+	string weaponName = ""
+	if ( batch >= 0 )
+	{
+		if ( file.training && file.firstHitMs < 0 )
+			file.firstHitMs = int( ( now - file.firstFire ) * 1000.0 + 0.5 )
+
+		weaponName = file.batches[ batch ].weaponName
+		if ( HA_DebugOn() && HA_ShellFull( weaponName ) == 0 )
+		{
+			if ( file.debugVictim == victim && file.debugWeapon == weaponName )
+			{
+				if ( file.debugHitAt == now )
+					HA_Dbg( format( "gun same tick  samePos=%d  types=%d/%d  shots=%d",
+						file.debugPosition == damagePosition ? 1 : 0, file.debugType, damageType, file.rShots ) )
+				else if ( !file.directDamage && file.debugPosition == damagePosition && now - file.debugHitAt <= file.window )
+					HA_Dbg( format( "gun repeat position  gapMs=%d  types=%d/%d  shots=%d",
+						int( ( now - file.debugHitAt ) * 1000.0 + 0.5 ), file.debugType, damageType, file.rShots ) )
+			}
+			file.debugHitAt = now
+			file.debugVictim = victim
+			file.debugWeapon = weaponName
+			file.debugPosition = damagePosition
+			file.debugType = damageType
+		}
+		HA_AddHit( batch, victim, damageType, now )
+		if ( spill && HA_ShellFull( weaponName ) == 0 )
+		{
+			file.breakVictim = victim
+			file.breakPosition = damagePosition
+			file.breakTime = now
+			file.breakShots = file.rShots
+			file.breakMag = magIndex
+		}
+		if ( HA_DebugOn() && ( damageType & HA_DF_SHIELD_BREAK ) != 0 )
+			HA_Dbg( format( "shield break  type=%d  shots=%d", damageType, file.rShots ) )
+		if ( file.directDamage && HA_ShellFull( weaponName ) > 0 )
+			HA_AddEventDamage( weaponName, amount )
+	}
+
+	HA_TrackVictim( victim, weaponName, now )
+}
+
+int function HA_FindWatch( entity ent )
+{
+	for ( int i = 0; i < file.samples.len(); i++ )
+	{
+		if ( file.samples[ i ].victim == ent )
+			return i
+	}
+
+	return -1
+}
+
+// 同一目标的每次回调只读一次血盾。换枪时不把已混入新伤害的下降算给旧枪。
+void function HA_TrackVictim( entity victim, string weaponName, float now )
+{
+	int total = HA_PlayerHP( victim )
+	int i = HA_FindWatch( victim )
+	if ( i < 0 )
+	{
+		HAVictimSample sample
+		sample.victim = victim
+		sample.baseline = total
+		sample.weaponName = weaponName
+		sample.lastHit = now
+		file.samples.append( sample )
+	}
+	else
+	{
+		if ( file.samples[ i ].weaponName == weaponName && now - file.samples[ i ].lastHit <= file.window )
+			HA_ApplyHealth( i, total, now )
+
+		file.samples[ i ].baseline = total
+		file.samples[ i ].lastHit = now
+		file.samples[ i ].weaponName = weaponName
+	}
+
+	if ( HA_DebugOn() )
+		HA_Dbg( format( "hit event  %s  total(pre)=%d  weapon=%s", victim.GetPlayerName(),
+			total, HA_ShortName( weaponName ) ) )
+}
+
+// 逐帧和结算前走相同的超时判断。倒序移除，避免跳过下一项。
+void function HA_AttributeDamage( float now )
+{
+	for ( int i = file.samples.len() - 1; i >= 0; i-- )
+	{
+		entity victim = file.samples[ i ].victim
+		if ( !IsValid( victim ) || now - file.samples[ i ].lastHit > file.window )
+		{
+			file.samples.remove( i )
+			continue
+		}
+
+		int total = HA_PlayerHP( victim )
+		HA_ApplyHealth( i, total, now )
+		if ( total <= 0 || !IsAlive( victim ) )
+			file.samples.remove( i )
+	}
+}
+
+void function HA_ApplyHealth( int i, int total, float now )
+{
+	int before = file.samples[ i ].baseline
+	file.samples[ i ].baseline = total
+	if ( now < file.samples[ i ].ignoreUntil )
+		return
+
+	if ( !file.directDamage && total < before )
+	{
+		string weaponName = file.samples[ i ].weaponName
+		if ( HA_DebugOn() )
+			HA_Dbg( format( "dmg   %s  %s  %d->%d  drop=%d", HA_ShortName( weaponName ),
+				file.samples[ i ].victim.GetPlayerName(), before, total, before - total ) )
+
+		if ( weaponName != "" && HA_ShellFull( weaponName ) > 0 )
+			HA_AddShellDamage( weaponName, before - total )
+	}
+
+	if ( total <= 0 && !file.knockEvent && file.roundActive && file.pendingEnd == "" )
+		file.pendingEnd = "KILL"
+}
+
+// 总血量 = 生命 + 护盾。采样表里只有玩家（进表前已过玩家过滤），所以这里不再判 IsPlayer()
+int function HA_PlayerHP( entity ent )
+{
+	return ent.GetHealth() + ent.GetShieldHealth()
+}
+
+// ---------------------------------------------------------------- reporting
+
+// HA2 逐枪明细保留整数百分比，导入器取后面的原始分子和分母。
+string function HA_Pct( int hits, int shots )
+{
+	if ( shots <= 0 )
+		return "--"
+
+	return format( "%d%%", hits * 100 / shots )
+}
+
+string function HA_DisplayPct( int hits, int shots )
+{
+	if ( shots <= 0 )
+		return "--"
+
+	return format( "%.1f%%", 100.0 * float( hits ) / float( shots ) )
+}
+
+// 小局与整场使用同一组分子和分母生成显示和战绩文本。
+HAReport function HA_BuildReport( table<string, int> shots, table<string, int> hits, table<string, int> dmg )
+{
+	HAReport report
+	foreach ( name, fired in shots )
+	{
+		if ( fired <= 0 )
+			continue
+
+		int full = HA_ShellFull( name )
+		string shortName = HA_ShortName( name )
+		HAHudRow row
+		row.weapon = shortName
+		row.hits = hits[ name ]
+		row.shots = fired
+		report.rows.append( row )
+		if ( report.displayLines != "" )
+		{
+			report.displayLines += "\n"
+			report.logLines += "; "
+		}
+		if ( full > 0 )
+		{
+			int dealt = 0
+			if ( name in dmg )
+				dealt = dmg[ name ]
+
+			int maximum = fired * full
+			report.shellShots += fired
+			report.shellHits += hits[ name ]
+			report.shellMax += maximum
+			report.shellDealt += dealt
+			string detail = format( "   %d/%d   (%d shells)", dealt, maximum, fired )
+			report.logLines += shortName + "   DMG " + HA_Pct( dealt, maximum ) + detail
+			if ( hits[ name ] > 0 && dealt == 0 )
+			{
+				report.missingDamage = true
+				report.displayLines += shortName + "   DMG --"
+			}
+			else
+				report.displayLines += shortName + "   DMG " + HA_DisplayPct( dealt, maximum ) + detail
+			report.displayLines += format( "   HIT %d/%d", hits[ name ], fired )
+		}
+		else
+		{
+			int landed = hits[ name ]
+			report.gunShots += fired
+			report.gunHits += landed
+			string counts = format( "   %d/%d", landed, fired )
+			report.logLines += shortName + "   " + HA_Pct( landed, fired ) + counts
+			report.displayLines += shortName + "   " + HA_DisplayPct( landed, fired ) + counts
+		}
+	}
+
+	return report
+}
+
+// calibration aid for the hand editable shell table above, debug only
+// 手改表的校准辅助（仅调试）：把"表里的满弹丸伤害"与"实测单次采样最大下降"并排打出来，
+// 两者差得多就说明表值需要改
+void function HA_DumpShellCalibration( table<string, int> shots )
+{
+	foreach ( name, fired in shots )
+	{
+		int full = HA_ShellFull( name )
+
+		if ( fired <= 0 || full <= 0 )
+			continue
+
+		int maxDrop = 0
+		if ( name in file.wMaxDrop )
+			maxDrop = file.wMaxDrop[ name ]
+
+		HA_Dbg( format( "shell  %s  full=%d  max single sample=%d  shells=%d",
+			HA_ShortName( name ), full, maxDrop, fired ) )
+	}
+}
+
+// ---------------------------------------------------------------- 战绩日志
+
+bool function HA_LogEnabled()
+{
+	return GetConVarInt( "hap_log" ) != 0
+}
+
+// 每个有效小局只追加一组 HA2 信息。查看器直接解析 script.log。
+void function HA_LogAudit( string tag )
+{
+	foreach ( name, count in file.attacks )
+	{
+		int observed = 0
+		if ( name in file.rWShots )
+			observed = file.rWShots[ name ]
+		printt( format( "%s %s %d %d", tag, HA_ShortName( name ), count, observed ) )
+	}
+}
+
+void function HA_LogRound( string reason, HAReport report )
+{
+	HA_LogTraining( reason )
+	string outcome = "NONE"
+	if ( file.killEvent )
+		outcome = "EVENT"
+	else if ( reason == "KILL" )
+		outcome = "HP"
+	printt( format( "[HA2] OUTCOME %s %d", outcome, file.knockEvent ? 1 : 0 ) )
+	if ( file.attacks.len() > 0 )
+		HA_LogAudit( "[HA2] AUDIT" )
+	foreach ( name, fired in file.rWShots )
+	{
+		if ( fired > 0 && HA_ShellFull( name ) > 0 )
+			printt( format( "[HA2] SHELL %s %d %d %s", HA_ShortName( name ), file.rWHits[ name ], fired, file.directDamage ? "EVENT" : "HP" ) )
+	}
+	string serverLabel = GetConVarString( "hap_server" )
+	if ( serverLabel != "" && serverLabel != "auto" )
+		printt( "[HA2] SERVER " + serverLabel )
+
+	if ( file.opponentName != "" )
+		printt( format( "[HA2] OPPONENT %s | %s", file.opponentUID, file.opponentName ) )
+
+	printt( format( "[HA2] ROUND %s | %s", reason, report.logLines ) )
+}
+
+void function HA_PrintSummary( string label, HAReport report, bool showPopup, bool isRound )
+{
+	string title = format( "%s   HIT %s", label, HA_DisplayPct( report.gunHits, report.gunShots ) )
+	string head = format( "GUN TOTAL    %d / %d", report.gunHits, report.gunShots )
+	if ( report.gunShots == 0 && report.shellShots > 0 )
+	{
+		title = format( "%s   SHELL HIT %s", label, HA_DisplayPct( report.shellHits, report.shellShots ) )
+		head = format( "%d / %d shells hit", report.shellHits, report.shellShots )
+	}
+	if ( report.missingDamage )
+		head += "\nDMG -- (incomplete sample)"
+	else if ( report.shellMax > 0 )
+		head += format( "\nDMG %s   %d/%d shell damage", HA_DisplayPct( report.shellDealt, report.shellMax ),
+			report.shellDealt, report.shellMax )
+
+	printt( "[HA] " + title )
+	printt( "[HA] " + head )
+	if ( report.displayLines != "" )
+		printt( report.displayLines )
+
+	if ( showPopup )
+	{
+		string details = head + "\n" + report.displayLines
+		if ( isRound )
+		{
+			file.lastTitle = title
+			file.lastDetails = details
+			file.lastHudRound = file.roundNum
+			file.lastResults.clear()
+			file.lastResults.append( report )
+		}
+		HA_Popup( title, details, isRound )
+	}
+}
+
+void function HA_PrintRound( HAReport report, bool showPopup )
+{
+	HA_PrintSummary( format( "ROUND %d", file.roundNum ), report, showPopup, true )
+	if ( HA_DebugOn() )
+		HA_DumpShellCalibration( file.rWShots )
+}
+
+void function HA_PrintMatch( bool finalReport )
+{
+	if ( file.mShots == 0 )
+	{
+		printt( "[HA] match: nothing counted yet" )
+		return
+	}
+
+	HAReport report = HA_BuildReport( file.mWShots, file.mWHits, file.mWDmg )
+	HA_PrintSummary( "MATCH AVG", report, finalReport, false )
+}
+
+// 从首次提交计时。重复重生、再匹配和首发只能缩短上限，不能重置阅读时间。
+void function HA_NextDuelPopup()
+{
+	if ( !file.roundPopup )
+		return
+	if ( file.popupUntil > file.popupReadUntil )
+		file.popupUntil = file.popupReadUntil
+	if ( Time() >= file.popupUntil )
+		HA_ClearPopup()
+}
+
+// 每个句柄创建后立即登记。单个组件失败时仍继续释放其余组件，最后销毁专用底板平面。
+void function HA_ReleaseHud()
+{
+	foreach ( rui in file.popupParts )
+	{
+		try
+		{
+			RuiDestroyIfAlive( rui )
+		}
+		catch ( error )
+		{
+			printt( "[HA] popup cleanup failed", error )
+		}
+	}
+	file.popupParts.clear()
+
+	if ( file.popupTopo != null )
+	{
+		try
+		{
+			RuiTopology_Destroy( file.popupTopo )
+		}
+		catch ( error )
+		{
+			printt( "[HA] popup cleanup failed", error )
+		}
+		file.popupTopo = null
+	}
+}
+
+void function HA_ClearPopup()
+{
+	file.roundPopup = false
+	if ( file.popupParts.len() == 0 && file.popupTopo == null )
+		return
+	HA_ReleaseHud()
+	if ( HA_DebugOn() )
+		HA_Dbg( format( "popup cleared  elapsedMs=%d", int( ( Time() - file.popupSince ) * 1000.0 ) ) )
+}
+
+string function HA_HudName( string key )
+{
+	switch ( key )
+	{
+		case "r97": return "R-99"
+		case "volt_smg": return "Volt"
+		case "pdw": return "Prowler"
+		case "rspn101": return "R-301"
+		case "vinson": return "Flatline"
+		case "energy_ar": return "Havoc"
+		case "wingman": return "Wingman"
+		case "mastiff": return "Mastiff"
+		case "shotgun": return "EVA-8"
+		case "energy_shotgun": return "Peacekeeper"
+	}
+	return key.len() > 11 ? key.slice( 0, 10 ) + "." : key
+}
+
+void function HA_HudText( string message, float x, float y, float fontSize, vector color )
+{
+	var rui = RuiCreate( $"ui/cockpit_console_text_top_left.rpak", clGlobal.topoFullScreen, RUI_DRAW_HUD, RUI_SORT_SCREENFADE + 2 )
+	file.popupParts.append( rui )
+	RuiSetInt( rui, "maxLines", 8 )
+	RuiSetInt( rui, "lineNum", 0 )
+	RuiSetFloat2( rui, "msgPos", <x, y, 0> )
+	RuiSetFloat3( rui, "msgColor", color )
+	RuiSetFloat( rui, "msgFontSize", fontSize )
+	RuiSetFloat( rui, "msgAlpha", 1.0 )
+	RuiSetFloat( rui, "thicken", 0.0 )
+	RuiSetString( rui, "msgText", message )
+}
+
+// 以全屏 HUD 使用的同一虚拟坐标系布置底板和文字。每列单独定位，不靠空格对齐。
+void function HA_RoundPanel( HAReport report, bool chinese )
+{
+	UISize size = GetCurrentVirtualScreenSize( false )
+	float dx = 1.0 / float( size.width )
+	float dy = 1.0 / float( size.height )
+	float left = 0.5 - 380.0 * dx
+	float top = 0.105
+	int count = report.rows.len()
+	int lines = count == 1 ? 0 : count
+	if ( lines > 3 )
+		lines = 3
+	float height = 124.0 + float( lines ) * 47.0
+	if ( report.shellShots > 0 )
+		height += 42.0
+	TopologyCreateData screen = BuildTopologyCreateData( false )
+	vector origin = screen.org + screen.right * left + screen.down * top
+	file.popupTopo = RuiTopology_CreatePlane( origin, screen.right * ( 760.0 * dx ), screen.down * ( height * dy ), false )
+	var bg = RuiCreate( $"ui/basic_image.rpak", file.popupTopo, RUI_DRAW_HUD, RUI_SORT_SCREENFADE + 1 )
+	file.popupParts.append( bg )
+	RuiSetFloat3( bg, "basicImageColor", <0.005, 0.012, 0.028> )
+	RuiSetFloat( bg, "basicImageAlpha", 0.86 )
+
+	float labelX = left + 24.0 * dx
+	float pctX = left + 294.0 * dx
+	float hitsX = left + 512.0 * dx
+	float shotsX = left + 640.0 * dx
+	vector gold = <1.0, 0.72, 0.10>
+	vector mint = <0.15, 1.0, 0.60>
+	vector light = <0.80, 0.89, 1.0>
+	float y = top + 12.0 * dy
+	string roundLabel = chinese ? "上局  #" : "LAST  #"
+	HA_HudText( roundLabel + format( "%d", file.lastHudRound ), labelX, y, 30.0, light )
+	HA_HudText( chinese ? "命中率" : "ACCURACY", pctX, y, 28.0, gold )
+	HA_HudText( chinese ? "命中" : "HITS", hitsX, y, 28.0, mint )
+	HA_HudText( chinese ? "开火" : "FIRED", shotsX, y, 28.0, light )
+
+	bool shellsOnly = report.gunShots == 0
+	int hits = shellsOnly ? report.shellHits : report.gunHits
+	int shots = shellsOnly ? report.shellShots : report.gunShots
+	string label = chinese ? "普通枪合计" : "GUN TOTAL"
+	if ( shellsOnly )
+		label = chinese ? "霰弹合计" : "SHELLS"
+	if ( count == 1 )
+		label = HA_HudName( report.rows[ 0 ].weapon )
+	HA_HudText( label, labelX, top + 59.0 * dy, 36.0, light )
+	HA_HudText( HA_DisplayPct( hits, shots ), pctX, top + 43.0 * dy, 58.0, gold )
+	HA_HudText( format( "%d", hits ), hitsX, top + 48.0 * dy, 50.0, mint )
+	HA_HudText( format( "%d", shots ), shotsX, top + 48.0 * dy, 50.0, light )
+
+	y = top + 112.0 * dy
+	for ( int i = 0; i < lines; i++ )
+	{
+		HAHudRow row = report.rows[ i ]
+		vector tint = i == 0 ? <0.12, 0.76, 1.0> : <1.0, 0.45, 0.16>
+		if ( i == 2 )
+			tint = <0.78, 0.50, 1.0>
+		if ( i == 2 && count > 3 )
+		{
+			HA_HudText( format( chinese ? "另有 %d 把武器" : "+ %d MORE", count - 2 ), labelX, y, 32.0, tint )
+			break
+		}
+		HA_HudText( HA_HudName( row.weapon ), labelX, y, 34.0, tint )
+		HA_HudText( HA_DisplayPct( row.hits, row.shots ), pctX, y, 36.0, tint )
+		HA_HudText( format( "%d", row.hits ), hitsX, y, 36.0, tint )
+		HA_HudText( format( "%d", row.shots ), shotsX, y, 36.0, tint )
+		y += 47.0 * dy
+	}
+	if ( report.shellShots > 0 )
+	{
+		string damage = report.missingDamage ? "--" : HA_DisplayPct( report.shellDealt, report.shellMax )
+		string damageLabel = chinese ? "霰弹伤害" : "SHELL DMG"
+		HA_HudText( damageLabel, labelX, y, 30.0, light )
+		HA_HudText( damage, pctX, y, 30.0, light )
+	}
+}
+
+void function HA_Popup( string title, string sub, bool isRound, bool recall = false )
+{
+	HA_ClearPopup()
+	int duration = GetConVarInt( "hap_popup_time" )
+	if ( duration <= 0 || !HA_EntitiesReady() )
+		return
+
+	// 使用原版静态文字资源，提交时一次写入全部内容，不等待扫入动画。
+	try
+	{
+		file.roundPopup = isRound
+		file.popupSince = Time()
+		file.popupUntil = file.popupSince + float( duration )
+		if ( isRound )
+			file.popupReadUntil = file.popupSince + float( GetConVarInt( "hap_popup_read_ms" ) ) / 1000.0
+		int style = GetConVarInt( "hap_hud_style" )
+		if ( style != 0 && ( isRound || recall ) && file.lastResults.len() > 0 )
+		{
+			try
+			{
+				HA_RoundPanel( file.lastResults[ 0 ], style == 1 )
+			}
+			catch ( panelError )
+			{
+				HA_ReleaseHud()
+				printt( "[HA] panel fallback", panelError )
+			}
+		}
+		if ( file.popupParts.len() == 0 )
+		{
+			string heading = isRound ? "LAST " + title : title
+			HA_HudText( heading + "\n" + sub, 0.34, 0.14, 24.0, <1, 1, 1> )
+		}
+		if ( HA_DebugOn() )
+			HA_Dbg( "popup submitted  " + title )
+	}
+	catch ( error )
+	{
+		HA_ClearPopup()
+		printt( "[HA] popup failed", error )
+	}
+}
+
+// cached: a weapon name is short-named on every report line and on every debug line, and the slice
+// used to be rebuilt each time
+// 短名用于显示和霰弹查表，内部统计键始终用完整类名。
+string function HA_ShortName( string name )
+{
+	if ( name in file.shortNames )
+		return file.shortNames[ name ]
+
+	string short = name
+
+	if ( name == "" )
+		short = "unknown"
+	else if ( name.len() > 10 && name.slice( 0, 10 ) == "mp_weapon_" )
+		short = name.slice( 10 )
+
+	file.shortNames[ name ] <- short
+
+	return short
+}
+
+// ---------------------------------------------------------------- watcher
+
+// one loop for every poll. this used to be two threads (this one plus a per frame round signal
+// watcher), which meant two coroutine resumes per frame, two local player lookups and three net var
+// reads per frame no matter whether anything was happening
+//
+// the loop itself stays at frame rate on purpose: shot detection reads the primary clip and a hit is
+// settled in the damage callback, so both need the frame. everything that only has to be roughly on
+// time (console triggers, round signal net vars, convars) is behind its own timer below
+// 唯一的轮询线程。帧率上只保留两件必须跟帧的事（弹匣差检测射击、伤害回调里结算命中），
+// 其余按各自计时器降频：控制台触发 0.1s、回合信号 net var 0.05s、convar 缓存 1s。
+// 每帧只取一次本地玩家实体 / Time() / IsAlive，往下传参，避免同一帧重复调用引擎
+void function HA_Watcher()
+{
+	while ( true )
+	{
+		WaitFrame()
+
+		float now = Time()
+
+		if ( file.popupParts.len() > 0 && now >= file.popupUntil )
+			HA_ClearPopup()
+
+		// 诊断与重置按各自的触发值执行。
+		if ( now >= file.nextTriggerPoll )
+		{
+			file.nextTriggerPoll = now + HA_TRIGGER_POLL
+			HA_PollTriggers()
+		}
+
+		// the local player is the gate for every engine read below and it used to be fetched again by
+		// each of them; it is fetched once here and handed down
+		entity player = GetLocalClientPlayer()
+		if ( !IsValid( player ) )
+		{
+			// 本地实体中断后不能沿用中断前的弹匣、命中记录或对手采样。
+			if ( file.duelSnapshot )
+				HA_ClearDuelSnapshot()
+			if ( file.popupParts.len() > 0 )
+				HA_ClearPopup()
+			if ( file.lastWeapon != null || file.batches.len() > 0 || file.samples.len() > 0 )
+				HA_ClearTracking()
+
+			file.netReady = false
+			file.duelMode = false
+			file.duelEvents = false
+			file.flowMode = false
+			file.sawAlive = false
+			file.sawDuelDeath = false
+			file.haveTimer = false
+			file.haveFsdm = false
+			file.lastFsdm = -1
+			file.last1v1 = -1
+			continue
+		}
+
+		HA_Beat( now )
+
+		// round signals (net vars) at the poll rate instead of every frame
+		if ( now >= file.nextSignalPoll )
+		{
+			file.nextSignalPoll = now + ( file.duelEvents ? 0.20 : HA_SIGNAL_POLL )
+			HA_PollRoundSignals( player, now )
+		}
+
+		// one alive read for the whole frame: the life check and the shot poll both need it, and the
+		// engine state cannot change between them inside one frame
+		bool alive = IsAlive( player )
+
+		HA_ConsiderGameState( "poll" )
+		HA_PollLifeState( player, alive, now )
+		if ( file.samples.len() > 0 )
+			HA_AttributeDamage( now )
+		HA_PollShots( player, alive, now )
+
+		// settle a finished duel on this very frame: the popup then belongs to the round that just
+		// ended and can never appear while the next duel is already being fought
+		if ( file.pendingEnd != "" )
+		{
+			string why = file.pendingEnd
+			file.pendingEnd = ""
+			HA_EndRound( why, true )
+		}
+	}
+}
+
+// printt output does not always show up in the in-game console, so the watcher also publishes a
+// heartbeat and the current game state into convars: type hap_beat / hap_gs to read them back
+// 心跳：每秒把 beat 与当前游戏状态写进 convar（printt 不一定看得见，convar 一定读得到），
+// 顺带按 HA_SETTINGS_POLL 刷新一次 convar 缓存
+void function HA_Beat( float now )
+{
+	if ( now < file.nextBeat )
+		return
+
+	file.nextBeat = now + 1.0
+	file.beat++
+	SetConVarInt( "hap_beat", file.beat )
+	SetConVarInt( "hap_gs", GetGameState() )
+
+	if ( now >= file.nextSettingsAt )
+		HA_RefreshSettings( now )
+}
+
+// client scripts cannot register console commands, so the convar acts as the trigger
+// 控制台触发：客户端脚本注册不了控制台命令，所以把 hap_print / hap_reset 当按钮用，
+// 读到非 0 就执行动作并立刻写回 0，避免同一帧之后被重复触发
+void function HA_PollTriggers()
+{
+	if ( GetConVarInt( "hap_last" ) != 0 )
+	{
+		SetConVarInt( "hap_last", 0 )
+		if ( file.lastTitle != "" )
+		{
+			printt( "[HA] LAST " + file.lastTitle + "\n" + file.lastDetails )
+			HA_Popup( "LAST " + file.lastTitle, file.lastDetails, false, true )
+		}
+		else
+			printt( "[HA] no previous result" )
+	}
+
+	if ( GetConVarInt( "hap_print" ) != 0 )
+	{
+		SetConVarInt( "hap_print", 0 )
+		HA_PrintReport()
+	}
+
+	if ( GetConVarInt( "hap_reset" ) != 0 )
+	{
+		SetConVarInt( "hap_reset", 0 )
+		HA_ResetAll()
+	}
+}
+
+// 手动诊断 dump（hap_print 1）：把"这台机器 / 这张图上三个回合信号到底长什么样"连同当前计数一起打出来，
+// 并弹窗——弹窗是不依赖日志文件的那条回传通道
+void function HA_PrintReport()
+{
+	int fsdm = -9
+	int onevone = -9
+	int timer = -9999
+
+	if ( HA_CanReadNetVars() )
+	{
+		fsdm = GetGlobalNetInt( "FSDM_GameState" )
+		timer = int( GetGlobalNetTime( "flowstate_DMRoundEndTime" ) )
+
+		entity target = GetLocalClientPlayer()
+		if ( !IsValid( target ) )
+			target = GetLocalViewPlayer()
+
+		if ( file.duelMode && IsValid( target ) )
+			onevone = target.GetPlayerNetInt( "FS_1v1_PlayerState" )
+	}
+
+	string diag = format( "gs=%s  fsdm=%d  1v1=%d  rt=%d  netReady=%d  active=%d  alive=%d  beats=%d  roundId=%d  roundStart=%d  shots=%d  hits=%d",
+		HA_StateName( GetGameState() ), fsdm, onevone, timer, file.netReady ? 1 : 0,
+		file.roundActive ? 1 : 0, HA_AliveFlag(), file.beat, file.roundNum, int( file.roundStartedAt ),
+		file.rShots, file.rHits )
+
+	printt( "[HA] state  " + diag )
+
+	HA_PrintRound( HA_BuildReport( file.rWShots, file.rWHits, file.rWDmg ), false )
+	HA_PrintMatch( false )
+
+	// the popup is the one channel that needs no log file, so it is the fastest way to send back
+	// what the round signals actually look like on this map
+	HA_Popup( "HA DIAG", diag, false )
+}
+
+// 每帧检查自身状态：记录首次存活时间（给 net var 解锁兜底用），
+// 并在血量归零时把 SELF_DOWN 写进单槽 —— 与"对手血量归零"共用同一个结算入口
+void function HA_PollLifeState( entity player, bool alive, float now )
+{
+	// 状态先到 5、玩家仍未复活时，空局会立即结束。补上未收到重生回调的存活边沿。
+	if ( !alive )
+		file.sawDuelDeath = file.enabled && file.duelMode
+	else if ( file.sawDuelDeath )
+	{
+		file.sawDuelDeath = false
+		if ( file.enabled && file.duelMode && file.last1v1 == HA_1V1_MATCHING && file.lastFsdm == 0 &&
+			!file.roundActive && !file.matchEnded && ( !file.haveTimer || file.timerRunning ) && HA_StateIsActive( GetGameState() ) )
+		{
+			HA_BeginRound( "DUEL_ALIVE" )
+		}
+	}
+
+	// unlock bookkeeping for the signal fallback above: recorded once per client VM
+	if ( !file.sawAlive && alive )
+	{
+		file.sawAlive = true
+		file.firstAliveTime = now
+	}
+
+	if ( !file.roundActive || file.pendingEnd != "" )
+		return
+
+	// the frame level mirror of the opponent check: our own health (health + shield) at zero ends the
+	// round through the same pending slot, so both sides settle on the same frame instead of waiting
+	// for whichever callback happens to arrive first
+	if ( !alive || HA_PlayerHP( player ) <= 0 )
+		file.pendingEnd = "SELF_DOWN"
+}
+#endif
