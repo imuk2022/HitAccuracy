@@ -4,15 +4,28 @@
 
 每个小局结束后，直接在游戏里看每把枪打了多少发、中了多少发。训练结束后，用本地战绩面板比较不同武器的表现，查看第一发命中用了多久，以及一梭击杀率如何变化。
 
-**[下载 HitAccuracy v0.5.6（ZIP）](https://github.com/imuk2022/HitAccuracy/releases/download/v0.5.6/HitAccuracy-v0.5.6.zip)** · [查看发行说明](https://github.com/imuk2022/HitAccuracy/releases/tag/v0.5.6) · [反馈问题](https://github.com/imuk2022/HitAccuracy/issues)
+## 下载 Windows 64 位免安装版
 
-游戏内统计无需 Python。离线战绩面板 v0.6.2 需要 Python 3.10 或更高版本。其他游戏模式的回合识别和数据完整性尚待验证。
+**客户端 0.5.6 · 战绩面板 0.6.3**　游戏内统计、查看战绩和标注服务器都无需安装 Python。
+
+| 你的情况 | 下载 | 解压到 |
+| --- | --- | --- |
+| 首次安装，或不确定原来的版本 | **[完整包（含 EXE 和游戏插件）](https://github.com/imuk2022/HitAccuracy/releases/download/v0.5.6-panel.0.6.3/HitAccuracy-v0.5.6-panel-v0.6.3-win64.zip)** | `LIVE\mods\`，包内已有 `HitAccuracy` 文件夹 |
+| 已安装客户端 0.5.6，只想升级面板 | **[面板更新包（含 EXE）](https://github.com/imuk2022/HitAccuracy/releases/download/v0.5.6-panel.0.6.3/HitAccuracy-panel-v0.6.3-update.zip)** | `LIVE\mods\HitAccuracy\`，直接覆盖同名文件 |
+
+[发行说明](https://github.com/imuk2022/HitAccuracy/releases/tag/v0.5.6-panel.0.6.3) · [反馈问题](https://github.com/imuk2022/HitAccuracy/issues)
+
+> **请下载上表中的 ZIP。** GitHub 的 Code → Download ZIP 和 Source code 只提供源码，不含 EXE。运行 Python 源码或旧事件转发维护工具需要 Python 3.10+。
+
+**已有用户升级**时先退出游戏，备份 `history.json`、`history.backup.json`、`server_labels.json` 和已有的 `backups` 目录。解压更新包后直接双击 **HitAccuracy.exe**，在页面底部确认面板版本为 **0.6.3**。无需重新编辑 `mods.vdf`。
+
+**HitAccuracy.exe 用于赛后复盘。** 游戏内弹窗由插件脚本提供，玩游戏时无需启动或常驻 EXE。请将 EXE 和 `report_template.html` 一起放在插件目录，程序会按这个位置查找 `LIVE\platform\logs`。其他游戏模式的回合识别和数据完整性尚待验证。
 
 > **本项目完全由AI 6.3 Astra编写。**
 
 ## 安装与首次使用
 
-1. 退出游戏，下载上方 ZIP，将压缩包里的 `HitAccuracy` 文件夹解压到 `LIVE\mods`。
+1. 退出游戏，下载上方的 **完整包**，将压缩包里的 `HitAccuracy` 文件夹解压到 `LIVE\mods`。
 2. 打开 `LIVE\mods\mods.vdf`，在已有的 `ModList` 大括号内加入一行 `"HitAccuracy" "1"`。如果已有这一项，把值改为 `1` 即可。
 3. 保存文件，重启 R5Reloaded。进入社区服 1v1，打一局有开火的对战，结算时查看弹窗。
 
@@ -24,6 +37,7 @@ LIVE\mods\
 └── HitAccuracy\
     ├── mod.vdf
     ├── scripts\vscripts\
+    ├── HitAccuracy.exe
     ├── history.py
     ├── report_template.html
     ├── 查看战绩.cmd
@@ -59,7 +73,7 @@ LIVE\mods\
 
 ## 赛后复盘
 
-在 `LIVE\mods\HitAccuracy` 中双击 **查看战绩.cmd**。脚本会读取本机游戏日志，更新记录并打开战绩面板。每次训练后重新运行一次，直接打开 `战绩.html` 只能看到上次生成的结果。
+在 `LIVE\mods\HitAccuracy` 中双击 **HitAccuracy.exe** 或 **查看战绩.cmd**。程序会读取本机游戏日志，更新记录并打开战绩面板。每次训练后重新运行一次，直接打开 `战绩.html` 只能看到上次生成的结果。
 
 | 想了解的问题 | 打开页面 | 怎么看 |
 | --- | --- | --- |
@@ -92,7 +106,7 @@ LIVE\mods\
 
 **弹窗有成绩，面板却没有更新？**
 
-确认命令行运行 `python --version` 能显示 3.10 或更高版本。检查 `hap_log 1`，需要弹匣等训练明细时，在小局第一发之前开启 `hap_training 1`。打完下一局后重新双击 **查看战绩.cmd**。
+先确认已解压到正确目录，且 `HitAccuracy.exe` 和 `report_template.html` 齐全。如果提示找不到 Python，说明两个 CMD 入口未找到 EXE，转而尝试运行源码。请重新解压上方的免安装包。检查 `hap_log 1`，需要弹匣等训练明细时，在小局第一发之前开启 `hap_training 1`。打完下一局后重新双击 **查看战绩.cmd**。
 
 **服务器显示“未知”，能补上吗？**
 

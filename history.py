@@ -6,10 +6,8 @@ import re
 import sys
 import webbrowser
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
 LOGS = ROOT.parent.parent / "platform" / "logs"
-if not LOGS.is_dir():
-    LOGS = Path(r"E:\R5\R5R Library\LIVE\platform\logs")
 REPORT = ROOT / "战绩.html"
 CACHE = ROOT / "history.json"
 BACKUP = ROOT / "history.backup.json"

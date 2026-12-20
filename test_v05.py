@@ -327,7 +327,9 @@ class RelayTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.folder = self.root / "backups"
         self.base = self.root / "platform"
-        live = history.LOGS.parent.parent
+        live = history.ROOT.parent.parent
+        if not (live / "platform/scripts/vscripts").is_dir():
+            live = Path(r"E:\R5\R5R Library\LIVE")
         self.orig = {}
         for rel in bridge.FILES:
             data = (live / "platform" / rel).read_bytes()
