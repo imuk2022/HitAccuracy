@@ -146,3 +146,9 @@ LIVE\mods\
 | `hap_gs` | 0 | 最近采样的游戏状态编号，范围 0–99 |
 
 </details>
+
+## 来源与致谢
+
+感谢 CafeFPS、mkos 和 R5Reloaded / Flowstate 社区的贡献。HitAccuracy 在 1v1 模式下读取 `FS_1v1_PlayerState` 和 `FSDM_1v1_Enemy` 来判断对局状态和识别对手。客户端使用的状态值 2、3、4、5 来自 [Flowstate 的 e1v1State 枚举](https://github.com/Mauler125/r5_flowstate/blob/e92b442799c4eca807f6780630ff0d8b07a0bc9b/vscripts/gamemodes/fs_tdm/sh_gamemode_fsdm.nut#L27-L39)。游戏内战绩提示的文字布局也参考了 `cl_gamemode_fsdm.nut` 的静态文字显示方式。
+
+上述版本的 Flowstate 脚本未查到明确的开源许可。[S21 平台的授权说明](https://github.com/R5Flowstate/s21-platform/blob/main/NOTICE) 仅适用于其列明的内容。第三方代码和资源的权利归各自权利人所有，HitAccuracy 不代为授权。
