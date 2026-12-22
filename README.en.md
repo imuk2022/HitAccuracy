@@ -6,14 +6,16 @@ Track accuracy in R5Reloaded community 1v1 matches. See a breakdown after each r
 
 ## Install the English version
 
-Use the [current source ZIP](https://github.com/imuk2022/HitAccuracy/archive/refs/heads/main.zip) for the English dashboard. The older v0.5.6 Windows release uses different shotgun calculations and lacks the editor. The source tree contains client 0.5.16 and panel 0.6.13. In-game verification of this client is pending. Other game modes may produce incomplete records.
+[Download the Windows x64 portable ZIP](https://github.com/imuk2022/HitAccuracy/releases/download/v0.5.16-panel.0.6.14/HitAccuracy-v0.5.16-panel-v0.6.14-win64.zip) with client 0.5.16 and panel 0.6.14. No Python installation is required. In-game verification of this client is pending. Other modes may produce incomplete records.
+
+Already using the three-row layout in 0.5.15 or 0.5.16? Close the dashboard and merge the [panel-only update](https://github.com/imuk2022/HitAccuracy/releases/download/v0.5.16-panel.0.6.14/HitAccuracy-panel-v0.6.14-update.zip) into `LIVE\mods`. It excludes the manifest, game scripts and user data.
 
 1. Close R5Reloaded. Extract the ZIP and rename the folder containing `mod.vdf` to `HitAccuracy`. Place it under `LIVE\mods`. Check that the path is `LIVE\mods\HitAccuracy\mod.vdf`.
 2. Open `LIVE\mods\mods.vdf`. Inside the existing `ModList` braces, add `"HitAccuracy" "1"` or enable the existing entry.
 3. Restart the game, join a 1v1 server and enter `hap_hud_style 2` in the game console. Fire a few shots and finish a round. Use `hap_last 1` to replay the last eligible result without adding a record.
-4. For the dashboard, install Python 3.10+ with `python` on PATH. Double-click **View Stats.cmd** after playing. The English launcher runs `python -B -I history.py --en` even if an older EXE is present. The in-game counter works without Python.
+4. Double-click **View Stats.cmd** for English or **查看战绩.cmd** for Chinese. Source-only installations require Python 3.10+ on PATH.
 
-The HUD and dashboard languages are independent. Use `hap_hud_style 1` for Chinese columns. Run `python -B -I history.py` for the Chinese dashboard.
+Click **English** or **简体中文** at the top right of the report or HUD editor. Switching keeps your filters and unsaved edits. Reopening uses the launcher language. Regenerate older reports once to get the buttons. The in-game HUD uses its own setting. Enter `hap_hud_style 1` for Chinese columns.
 
 ## Read a round
 

@@ -19,8 +19,12 @@ class EnglishReport(unittest.TestCase):
                     history.render(games)
                 html = path.read_text("utf8")
                 self.assertIn(r"武器\u003c/script>", html)
-                self.assertIn("HUD editor" if english else "游戏内 UI 设置", html)
-                if english:
-                    self.assertIn('lang="en"', html)
-                    self.assertIn("View Stats.cmd", html)
-                    self.assertFalse(re.search("[一-龥]", html.replace("[一-龥]", "").replace("武器", "")))
+                self.assertIn('lang="en"' if english else 'lang="zh-CN"', html)
+                self.assertEqual(html.count(r"武器\u003c/script>"), 1)
+                self.assertIn('id="view-zh"', html)
+                self.assertIn('id="view-en"', html)
+                self.assertIn("游戏内 UI 设置", html)
+                en = html.split('id="view-en"')[1].split('<div id="app">')[0]
+                self.assertIn("HUD editor", en)
+                self.assertIn("View Stats.cmd", en)
+                self.assertFalse(re.search("[一-龥]", en.replace("[一-龥]", "").replace("简体中文", "")))

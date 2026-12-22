@@ -2,17 +2,17 @@
 
 **简体中文** · [English installation and usage](README.en.md)
 
-**英文版** 使用[当前源码包](https://github.com/imuk2022/HitAccuracy/archive/refs/heads/main.zip)，将解压后的项目文件夹改名为 `HitAccuracy`。游戏控制台输入 `hap_hud_style 2`，英文战绩双击 `View Stats.cmd`，服务器标注双击 `Label Servers.cmd`。需 Python 3.10+。中英文共用战绩和标注，英文报告单独生成 `Stats.html`。旧发行包不含英文面板。
-
 **R5Reloaded 社区服 1v1 命中率统计与训练记录**
 
 小局结束后，普通枪看命中发数和开火数，霰弹枪看伤害达成率。训练结束后，用本地战绩面板比较不同武器的表现，查看第一发命中用了多久，以及一梭击杀率如何变化。
 
-> **LIVE 测试版** · 客户端 0.5.15，战绩面板 0.6.12。开发工作区为 0.5.16 / 0.6.13，尚未同步到游戏。已安装新版的玩家可直接查看下方「游戏内 UI 设置」。下列旧版发行包不含布局编辑器，仍沿用旧的霰弹统计方式。
+**[下载 Windows 64 位免安装整包](https://github.com/imuk2022/HitAccuracy/releases/download/v0.5.16-panel.0.6.14/HitAccuracy-v0.5.16-panel-v0.6.14-win64.zip)** · [发行说明和面板更新包](https://github.com/imuk2022/HitAccuracy/releases/tag/v0.5.16-panel.0.6.14) · [反馈问题](https://github.com/imuk2022/HitAccuracy/issues)
 
-**免安装包 `HitAccuracy-v0.5.6-panel-v0.6.3-win64.zip`** · [查看发行说明](https://github.com/imuk2022/HitAccuracy/releases/tag/v0.5.6) · [反馈问题](https://github.com/imuk2022/HitAccuracy/issues)
+客户端 0.5.16，战绩面板 0.6.14。整包无需安装 Python。源码和旧事件转发工具需要 Python 3.10+。客户端 0.5.16 尚待游戏内验证，其他模式的数据完整性也待确认。
 
-Windows 64 位免安装包包含客户端 0.5.6 和离线面板 0.6.3，游戏内统计、查看战绩和标注服务器均无需安装 Python。仅运行源码或使用旧事件转发维护工具时需要 Python 3.10+。其他游戏模式的回合识别和数据完整性尚待验证。
+**切换网页语言**　双击 `查看战绩.cmd` 默认中文，`View Stats.cmd` 默认英文。点击战绩页或 HUD 编辑器右上角的 **English / 简体中文** 即可切换，本次查看保留筛选和编辑草稿。重新打开时按入口恢复默认语言。旧网页需要先重新生成。游戏内分栏独立设置，控制台输入 `hap_hud_style 2` 切英文，`hap_hud_style 1` 切中文。服务器标注入口为 `标注服务器.cmd` 和 `Label Servers.cmd`。
+
+**只更新面板**　已有 0.5.15 或 0.5.16 三行布局的用户可关闭战绩窗口，将面板更新包中的 `HitAccuracy` 文件夹合并到 `LIVE\mods`。更新包不含游戏脚本、清单或个人数据。更早版本请先备份再安装整包。
 
 > **本项目完全由AI 6.3 Astra编写。**
 
@@ -33,6 +33,9 @@ LIVE\mods\
     ├── HitAccuracy.exe
     ├── history.py
     ├── report_template.html
+    ├── en.json
+    ├── View Stats.cmd
+    ├── Label Servers.cmd
     ├── 查看战绩.cmd
     └── 标注服务器.cmd
 ```
@@ -80,7 +83,7 @@ LIVE\mods\
 
 在 `LIVE\mods\HitAccuracy` 中双击 **查看战绩.cmd**。脚本会读取本机游戏日志，更新记录并打开战绩面板。每次训练后重新运行一次，直接打开静态网页只能看到上次生成的结果。
 
-### 游戏内 UI 设置（本地客户端 0.5.15、面板 0.6.12）
+### 游戏内 UI 设置（面板 0.6.14）
 
 从 `LIVE\mods\HitAccuracy` 双击 **查看战绩.cmd**，保持命令窗口开启，在新打开的战绩页右上角点 **游戏内 UI 设置**。直接打开 `战绩.html` 只能预览。
 
@@ -147,11 +150,11 @@ LIVE\mods\
 1. 检查 `LIVE\mods\HitAccuracy\mod.vdf` 是否存在，避免解压成两层 `HitAccuracy`。确认 `mods.vdf` 已启用插件。
 2. 进入地图后在控制台查询 `hap_ready` 和 `hap_beat`。初始化完成时前者应为 `2`，本地玩家实体有效时后者应持续增长。
 3. 检查 `hap_enabled 1`、`hap_popup_time 6` 和 `hap_min_shots 1`。打完有开火的小局后输入 `hap_last 1`。
-4. 仍无结果时，打开 `LIVE\platform\logs` 下最新会话的 `script.log`，搜索加载标记 `[HA] loaded v2 mod=`（本地版 0.5.15，下载包仍为 0.5.6）和结算标记 `[HA2] ROUND`。编译或运行错误可查同目录的 `error.log`。
+4. 仍无结果时，打开 `LIVE\platform\logs` 下最新会话的 `script.log`，搜索加载标记 `[HA] loaded v2 mod=`（整包为 0.5.16）和结算标记 `[HA2] ROUND`。编译或运行错误可查同目录的 `error.log`。
 
 **弹窗有成绩，面板却没有更新？**
 
-检查同目录下的 HitAccuracy.exe 和 report_template.html 是否齐全，缺少 EXE 时两个入口会尝试调用系统 Python 运行源码。检查 `hap_log 1`，需要弹匣等训练明细时，在小局第一发之前开启 `hap_training 1`。打完下一局后重新双击 **查看战绩.cmd**。
+检查同目录下的 HitAccuracy.exe、en.json 和 report_template.html 是否齐全，缺少 EXE 时两个入口会尝试调用系统 Python 运行源码。检查 `hap_log 1`，需要弹匣等训练明细时，在小局第一发之前开启 `hap_training 1`。打完下一局后重新双击 **查看战绩.cmd**。
 
 **服务器显示“未知”，能补上吗？**
 

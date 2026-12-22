@@ -8,6 +8,7 @@ import webbrowser
 import secrets
 import time
 import threading
+from contextvars import ContextVar
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
@@ -38,8 +39,12 @@ def valid_part(part):
     return not match[5] and int(match[3]) <= int(match[4])
 
 
+request_english = ContextVar("request_english", default=None)
+
+
 def local(zh, en):
-    return en if ENGLISH else zh
+    language = request_english.get()
+    return en if (ENGLISH if language is None else language) else zh
 
 
 class LogReader:
@@ -501,18 +506,15 @@ def english_template(template):
 
 def render(games):
     template = (ROOT / "report_template.html").read_text("utf-8")
+    # Localize only trusted UI code. Both views read one escaped JSON payload.
+    head, rest = template.split("<!--LOCALE_START-->")
+    view, tail = rest.split("<!--LOCALE_END-->")
     if ENGLISH:
-        template = english_template(template)
+        head = english_template(head)
+    template = (head + view.replace("LOCALE_ID", "zh")
+                + english_template(view).replace("LOCALE_ID", "en") + tail)
     template = template.replace("<!--HUD-->", json.dumps([default_layout(), HUD_WIDTHS]))
-    data = dashboard_data(games)
-    if ENGLISH:
-        for game in data:
-            for i in (0, 1):
-                if game[i] == "未知":
-                    game[i] = "Unknown"
-            if game[0].endswith("（手动标注）"):
-                game[0] = game[0].removesuffix("（手动标注）") + " (manual)"
-    bundle = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    bundle = json.dumps(dashboard_data(games), ensure_ascii=False, separators=(",", ":"))
     write_atomic(REPORT, template.replace("<!--DATA-->", bundle.replace("<", r"\u003c")))
 
 
@@ -656,6 +658,8 @@ class ReportHandler(BaseHTTPRequestHandler):
         if self.command == "POST" and (self.headers.get("Origin") != "http://" + server.host or
                 self.headers.get("Content-Type") != "application/json"):
             return self.reply(403, {})
+        language = self.headers.get("Accept-Language")
+        token = request_english.set(language == "en" if language in ("zh-CN", "en") else None)
         try:
             if self.command == "POST":
                 n = int(self.headers.get("Content-Length", "0"))
@@ -672,6 +676,8 @@ class ReportHandler(BaseHTTPRequestHandler):
             return self.reply(400, {"error": str(exc)})
         except OSError:
             return self.reply(500, {"error": local("无法读写 mod.vdf，请检查插件目录与写入权限。", "Cannot access mod.vdf. Check folder permissions.")})
+        finally:
+            request_english.reset(token)
         server.active = time.monotonic()
         self.reply(200, settings)
 
