@@ -17,6 +17,37 @@ def read_rows(lines):
 
 
 class TelemetryTests(unittest.TestCase):
+    def test_damage_only_shells_and_cache(self):
+        prefix = "[2026-12-22 00:20:00.000] [30.0] Script(C):"
+        lines = ["[HA] loaded v2 mod=0.5.13", "[HA2] OUTCOME NONE 0",
+                 "[HA2] SHELL mastiff HP",
+                 "[HA2] ROUND SELF_DOWN | mastiff   DMG 2%   10/475   (5 shells)",
+                 "[HA] ROUND 1   SHELL DMG 2.1%", "[HA] LAST ROUND 1   SHELL DMG 2.1%"]
+        games = history.LogReader().read((prefix + line + "\n").encode() for line in lines)
+        row, = games[0]["rounds"]
+        self.assertNotIn("shells", row)
+        self.assertNotIn("shellEvents", row)
+        self.assertEqual(row["shellSources"], {"mastiff": "HP"})
+        entry, = history.dashboard_data(games)[0][2][0][5]
+        self.assertEqual(entry, ["mastiff", 10, 475, 5, "HP"])
+        self.assertEqual(f"{entry[1]/entry[2]:.1%}", "2.1%")
+        cache = {"session": {"games": games}}
+        self.assertTrue(history.valid_cache(cache))
+        row["shellSources"]["mastiff"] = "bad"
+        self.assertFalse(history.valid_cache(cache))
+
+    def test_shell_miss_missing_and_legacy(self):
+        rows = read_rows([
+            "SHELL mastiff EVENT", "ROUND KILL | mastiff DMG -- 0/95 (1 shells)",
+            "SHELL mastiff HP", "ROUND SELF_DOWN | mastiff DMG 0% 0/95 (1 shells)",
+            "SHELL mastiff 5 5 HP", "ROUND SELF_DOWN | mastiff DMG 2% 10/475 (5 shells); r97 29% 7/24",
+            "ROUND SELF_DOWN | mastiff 100% 5/5",
+        ])
+        self.assertEqual(rows[0][5], [["mastiff", None, 95, 1, "EVENT"]])
+        self.assertEqual(rows[1][5], [["mastiff", 0, 95, 1, "HP"]])
+        self.assertEqual(rows[2][5], [["mastiff", 10, 475, 5, "HP"], ["r97", 7, 24, 0]])
+        self.assertEqual(rows[3][5], [["mastiff", None, 5, 0]])
+
     def test_v056_panel_recall_does_not_change_gun_totals(self):
         prefix = "[2026-12-18 13:24:49.299] [1462.396] Script(C):"
         lines = [
@@ -88,7 +119,7 @@ class TelemetryTests(unittest.TestCase):
         first, second = history.dashboard_data(games)[0][2]
         self.assertEqual(first[5:8], [[["volt_smg", 1, 3, 0]], 42, 1])
         self.assertEqual(first[11], ["EVENT", False, []])
-        self.assertEqual(second[5], [["pdw", 1, 2, 0], ["mastiff", 0, 95, 1, 1, False, "HP"]])
+        self.assertEqual(second[5], [["pdw", 1, 2, 0], ["mastiff", None, 95, 1, "HP"]])
         self.assertEqual(second[11], ["NONE", False, []])
 
     def test_outcomes_and_legacy(self):
@@ -198,7 +229,7 @@ class ClientSourceTests(unittest.TestCase):
         self.assertIn("file.breakVictim = null", pair)
         self.assertIn("file.breakVictim = null", self.body("HA_ClearTracking"))
         self.assertLess(match.index("HA_AddHit("), match.index("file.breakVictim = victim"))
-        self.assertIn("spill && HA_ShellFull( weaponName ) == 0", match)
+        self.assertIn("spill && !isShell", match)
         self.assertEqual(damage.count("HA_AddHit("), 1)
 
     def test_lethal_clip_cutoff_and_round_popup(self):
@@ -253,24 +284,75 @@ class ClientSourceTests(unittest.TestCase):
         manifest = (bridge.ROOT / "mod.vdf").read_text("utf8")
         self.assertRegex(manifest, r'(?s)"hap_popup_read_ms".*?"default"\s+"2500"')
 
+    def test_no_shell_hit_counter_or_hit_rate(self):
+        for token in ("shellConfirmed", "shellHits", "SHELL HIT", "shells hit"):
+            self.assertNotIn(token, self.script)
+        shell = self.body("HA_AddHit").split("return", 1)[0]
+        self.assertIn("HA_EnsureIntKey( file.rWDmg, weaponName )", shell)
+        self.assertNotIn("WHits", shell)
+        self.assertIn("[HA2] SHELL %s %s", self.body("HA_LogRound"))
+        self.assertNotIn("WHits", self.body("HA_LogRound"))
+        summary = self.body("HA_PrintSummary")
+        self.assertIn("HA_DisplayPct( report.shellDealt, report.shellMax )", summary)
+        self.assertIn("report.gunShots == 0 && report.shellShots > 0", summary)
+        template = (bridge.ROOT / "report_template.html").read_text("utf8")
+        self.assertNotIn("pct(t.sh,t.sn)", template)
+        self.assertIn("'Mastiff','2.1%','--','5'", template)
+
+    def test_missing_shell_samples_excluded_once(self):
+        end = self.body("HA_EndRound")
+        self.assertLess(end.index("HA_AttributeDamage("), end.index("file.mMissingShots"))
+        self.assertLess(end.index("file.mMissingShots"), end.index("HA_MinShots()"))
+        self.assertIn("file.mMissingShots.clear()", self.body("HA_ResetMatch"))
+        self.assertIn("file.mWDmg, true", self.body("HA_PrintMatch"))
+        report = self.body("HA_BuildReport")
+        self.assertIn("int maximum = ( fired - missing ) * full", report)
+        self.assertIn("report.shellMax += maximum", report)
+        self.assertIn("report.shellDealt += dealt", report)
+        self.assertIn("file.roundActive && ( name in file.rWDmg )", report)
+
     def test_panel_uses_separate_columns_and_original_counts(self):
         report = self.body("HA_BuildReport")
-        for source in ("row.hits = hits[ name ]", "row.shots = fired", "report.rows.append( row )"):
+        for source in ("row.value = landed", "row.denominator = fired", "row.value = dealt",
+                       "row.denominator = maximum", "row.shots = fired", "report.rows.append( row )"):
             self.assertIn(source, report)
         panel = self.body("HA_RoundPanel")
         self.assertIn("count == 1 ? 0 : count", panel)
-        self.assertIn("report.shellHits : report.gunHits", panel)
+        self.assertIn("report.shellDealt : report.gunHits", panel)
+        self.assertIn("report.shellMax : report.gunShots", panel)
         self.assertIn("report.shellShots : report.gunShots", panel)
-        self.assertIn("report.missingDamage", panel)
-        self.assertIn("HA_DisplayPct( row.hits, row.shots )", panel)
-        for column in ("labelX", "pctX", "hitsX", "shotsX"):
-            self.assertGreaterEqual(panel.count(", " + column + ","), 3)
-        self.assertIn("58.0, gold", panel)
-        self.assertIn("50.0, mint", panel)
+        self.assertIn("shellsOnly || !row.isShell", panel)
+        self.assertIn("HA_DisplayPct( row.value, row.denominator )", panel)
+        layout = self.body("HA_GetHudLayout")
+        self.assertIn("slot < 22", layout)
+        for key in history.HUD_KEYS:
+            self.assertIn(f'GetConVarString( "hap_ui_{key}" )', layout)
+        self.assertIn("if ( offsets[ idx ] < 0 )", panel)
+        self.assertIn("while ( messages.len() < 20 )", panel)
+        self.assertIn("HA_HudNumber( board, 4, 3 )", layout)
+        self.assertIn('float panelScale = 0.85 * float( GetConVarInt( "hap_hud_scale" ) ) / 100.0', panel)
+        for axis in ("width", "height"):
+            self.assertIn(f"panelScale / float( size.{axis} )", panel)
+        self.assertIn("HA_HudColor( data, start + 10 )", layout)
+        self.assertIn("float( item.font ) * panelScale", panel)
+        self.assertIn('"thicken", weight', self.body("HA_HudText"))
         aliases = self.body("HA_HudName")
         self.assertIn('case "r97": return "R-99"', aliases)
         self.assertIn('case "pdw": return "Prowler"', aliases)
         self.assertNotIn("HA_HudName", self.body("HA_LogRound"))
+
+    def test_three_weapon_panel(self):
+        panel = self.body("HA_RoundPanel")
+        self.assertIn("row.isShell = full > 0", self.body("HA_BuildReport"))
+        self.assertIn("if ( lines > 3 )", panel)
+        self.assertIn("row.isShell != ( group == 1 )", panel)
+        self.assertIn("group < 2", panel)
+        self.assertIn("if ( report.shellShots > 0 )", panel)
+        self.assertIn("slot >= 20", panel)
+        self.assertIn("hap_ui_row3", self.script)
+        self.assertEqual(history.HUD_KEYS[-2:], ("row3", "damage"))
+        self.assertEqual(len(history.default_layout()), 23)
+        self.assertEqual(len(history.HUD_WIDTHS), 22)
 
     def test_panel_cleanup_fallback_and_snapshot(self):
         for name in ("HA_RoundPanel", "HA_HudText"):
@@ -292,7 +374,7 @@ class ClientSourceTests(unittest.TestCase):
         self.assertIn("record.lastShot = file.rShots", self.body("HA_AddShots"))
         hit = self.body("HA_AddHit")
         self.assertLess(hit.index(".remaining - 1"), hit.index("int credit ="))
-        self.assertLess(hit.index("if ( HA_DebugOn() )"), hit.index("int credit ="))
+        self.assertLess(hit.index("if ( file.debug )"), hit.index("int credit ="))
         self.assertIn("lastShot - file.batches[ batch ].remaining", hit)
         self.assertIn("credit=%d  ageMs=%d  type=%d", hit)
         damage = self.body("HA_ProcessDamage")
@@ -356,11 +438,17 @@ class RelayTests(unittest.TestCase):
     def test_stable_client(self):
         script = bridge.ROOT / "scripts/vscripts/cl_hit_accuracy.gnut"
         self.assertEqual(bridge.digest(script.read_bytes()),
-                         "cacb1c00372ca7b7bfebf16e16c5beed9f4bec2acb7babbc320a1dace92feb02")
+                         "80f69671fb7dbf7a89273819a20e03bcb75ad1be97dc03dc93c6bc6423872b86")
         self.assertNotIn("getroottable()", script.read_text("utf-8"))
         self.assertNotIn("expect void functionref", script.read_text("utf-8"))
-        self.assertEqual(bridge.digest((bridge.ROOT / "mod.vdf").read_bytes()),
-                         "4897adfe9d553f63d99a0ff9f97fa9647fff025d7a61360c67187b0f0769b219")
+        manifest = (bridge.ROOT / "mod.vdf").read_bytes()
+        # Normalize only validated user settings.
+        field = history.hud_value(manifest)
+        fields, _ = history.layout_fields(manifest)
+        baseline = history.replace_fields(manifest, [field, *fields],
+                                          [b"60", *history.encode_layout(history.default_layout())])
+        self.assertEqual(bridge.digest(baseline),
+                         "1028907bd345ca559320350c838626620e460f769b8439e9045040f63ede1114")
 
     def test_script_log_only(self):
         script = (bridge.ROOT / "scripts/vscripts/cl_hit_accuracy.gnut").read_text("utf-8")
@@ -415,6 +503,114 @@ class RelayTests(unittest.TestCase):
         with patch.object(bridge, "atomic", fail), self.assertRaises(OSError):
             self.operate("restore")
         self.assertEqual(self.snapshot(), before)
+
+
+class PanelSettingsTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name).resolve()
+        self.path = root / "mod.vdf"
+        self.original = (bridge.ROOT / "mod.vdf").read_bytes()
+        self.path.write_bytes(self.original)
+        scope = patch.multiple(history, ROOT=root, REPORT=root / "report.html")
+        scope.start()
+        self.addCleanup(scope.stop)
+
+    def change(self, size):
+        return dict(size=size, layout=history.default_layout(), previous=history.panel_settings())
+
+    def test_roundtrip_and_limits(self):
+        initial = history.panel_settings()
+        for size in (100, 30, 65, 60):
+            update = self.change(size)
+            update["layout"][6] = [1, 528, 262, 58, 1, 171, 69, 254]
+            update["layout"][12][0] = 0
+            update["layout"][0][2] = 0
+            self.assertEqual(history.panel_settings(update)["size"], size)
+            self.assertEqual(history.panel_settings()["layout"], update["layout"])
+        history.panel_settings(dict(initial, previous=history.panel_settings()))
+        self.assertEqual(self.path.read_bytes(), self.original)
+
+    def test_reject_invalid_stale_or_duplicate(self):
+        for size in (True, 29, 101, "60", 60.0, None):
+            with self.assertRaises(ValueError):
+                history.panel_settings(self.change(size))
+        change = self.change(62)
+        change["previous"]["layout"][1][0] ^= 1
+        with self.assertRaises(ValueError):
+            history.panel_settings(change)
+        self.assertEqual(self.path.read_bytes(), self.original)
+        self.path.write_bytes(self.original * 2)
+        with self.assertRaises(ValueError):
+            history.panel_settings()
+        self.assertEqual(self.path.read_bytes(), self.original * 2)
+
+    def test_layout_validation(self):
+        for index, value in enumerate([2, 529, 263, 73, True, -1, 256, "1"]):
+            change = self.change(60)
+            change["layout"][6][index] = value
+            with self.assertRaises(ValueError):
+                history.panel_settings(change)
+        change = self.change(60)
+        for item in change["layout"][1:17]:
+            item[0] = 0
+        with self.assertRaises(ValueError):
+            history.panel_settings(change)
+        self.assertEqual(self.path.read_bytes(), self.original)
+
+    def test_third_row_independent_of_damage(self):
+        update = self.change(65)
+        cells = update["layout"]
+        self.assertEqual([cells[i][2] for i in (9,13,17,21)], [112,159,206,253])
+        cells[17] = [1, 35, 207, 32, 1, 155, 23, 177]
+        cells[20][0] = 0
+        history.panel_settings(update)
+        self.assertEqual(history.panel_settings()["layout"], cells)
+        self.assertIn('value="threeMixed"', (bridge.ROOT / "report_template.html").read_text("utf8"))
+
+    def test_layout_dimensions_and_fields(self):
+        defaults = history.default_layout()
+        packed = history.encode_layout(defaults)
+        self.assertEqual(list(map(len, packed)), [24, 77, 77, 77, 77, 77, 39])
+        self.assertEqual(packed[0][1:7], b"500173")
+        self.assertEqual(packed[0][21:], b"111")
+        for i, entry in enumerate(defaults[1:]):
+            pos = 1 + (i % 4) * 19
+            data = packed[1 + i // 4][pos:pos+19]
+            self.assertEqual([int(data[a:b]) for a,b in [(0,1),(1,4),(4,7),(7,9),(9,10),
+                                                           (10,13),(13,16),(16,19)]], entry)
+
+    def test_failed_replace_preserves_settings(self):
+        update = self.change(35 if history.panel_settings()["size"] != 35 else 36)
+        with patch.object(Path, "replace", side_effect=OSError), self.assertRaises(OSError):
+            history.panel_settings(update)
+        self.assertEqual(self.path.read_bytes(), self.original)
+
+    def test_local_only_routes(self):
+        from http.client import HTTPConnection
+        import threading
+        with history.report_server() as server:
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                for suffix, origin, status in (("layout", "https://example.com", 403),
+                                               ("other", "http://" + server.host, 404),
+                                               ("layout", "http://" + server.host, 200)):
+                    conn = HTTPConnection(server.host, timeout=3)
+                    conn.request("POST", server.route + suffix,
+                                 json.dumps(self.change(73)),
+                                 {"Origin": origin, "Content-Type": "application/json"})
+                    response = conn.getresponse()
+                    self.assertEqual(response.status, status)
+                    response.read()
+                    conn.close()
+                    if status != 200:
+                        self.assertEqual(self.path.read_bytes(), self.original)
+                self.assertEqual(history.panel_settings()["size"], 73)
+            finally:
+                server.shutdown()
+                worker.join()
 
 
 if __name__ == "__main__":

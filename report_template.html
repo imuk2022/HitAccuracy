@@ -1,24 +1,86 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>HitAccuracy · 训练分析</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>HitAccuracy · 训练分析</title>
 <style>
 :root{color-scheme:dark;--base:#0d1015;--box:#161b22;--edge:#2a313d;--sub:#a3afbf;--ink:#edf2f8;--green:#7af0cd;--orange:#ffb675;--blue:#92baff}
 *{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--base);font:14px/1.55 'Segoe UI','Microsoft YaHei',sans-serif;font-variant-numeric:tabular-nums}main,header{width:min(1450px,94%);margin:auto}header,.flex,nav,.toolbar,.spread{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.spread,header{justify-content:space-between}header{padding:23px 0 18px}.brand{font-size:22px;font-weight:800;letter-spacing:-.7px}.logo{width:30px;height:30px;color:var(--green)}i{font-style:normal;color:var(--green)}small,.muted,p,th,time{color:var(--sub);font-weight:400;font-size:12px}h1{font-size:25px;margin:22px 0 2px}h2{font-size:16px;margin:0;font-weight:650}p{margin:6px 0}nav{border-bottom:1px solid var(--edge);gap:24px}nav button{background:none;border:0;border-radius:0;border-bottom:2px solid transparent;padding:12px 1px;color:var(--sub);font-size:15px}nav button.active{color:var(--green);border-color:var(--green)}button,input,select{font:inherit;color:inherit;background:#1c232d;border:1px solid #343d4c;border-radius:7px;padding:8px 12px;max-width:100%}button,select,summary{cursor:pointer}button:hover,select:hover{color:var(--green)}:focus-visible{outline:2px solid var(--green)}button:disabled{opacity:.4;cursor:default}.toolbar{margin:16px 0;gap:8px}.toolbar input{flex:1;min-width:180px}.toolbar select{max-width:280px}.toolbar button{background:transparent}.grid,.metrics{display:grid;gap:14px;margin:14px 0}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wide{grid-template-columns:minmax(0,1.8fr) minmax(300px,1fr)}.card,details{background:var(--box);border:1px solid var(--edge);border-radius:13px;padding:19px;min-width:0}.metrics .card{background:linear-gradient(115deg,#1b222c,var(--box))}.kpi{font-size:clamp(26px,2.3vw,38px);font-weight:650;letter-spacing:-1px;line-height:1.5}.metrics .card:first-child .kpi{color:var(--green)}.metrics .card:nth-child(3) .kpi{color:var(--orange)}.kpi sub{font-size:14px;vertical-align:baseline;letter-spacing:0;color:var(--sub)}.card select{font-size:12px;padding:5px 9px}.plot{width:100%;display:block;touch-action:pan-y}.chartinfo{min-height:24px;color:var(--green);font-size:13px}.barline{display:grid;grid-template-columns:76px 1fr 65px;gap:12px;align-items:center;margin:12px 0}.barline b{text-align:right}.track{height:7px;border-radius:5px;background:#283341;overflow:hidden}.track div{height:100%;background:var(--green);border-radius:5px}.barline small{display:block;font-size:11px}.divider{border-top:1px solid var(--edge);margin:16px 0 10px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}th,td{padding:11px 10px;border-bottom:1px solid var(--edge)}tr:last-child td{border:0}td:first-child,th:first-child{padding-left:1px}td small{display:block}tr:hover td{background:#ffffff04}.rank{font:12px Consolas;color:var(--sub)}.num{font-weight:650}.orange{color:var(--orange)}.blue{color:var(--blue)}.link{padding:0;background:none;border:0;text-align:left;color:var(--blue)}.empty{text-align:center;color:var(--sub);padding:32px 12px;background:#ffffff02;border-radius:9px;margin:15px 0 0}.empty b{display:block;color:var(--ink);margin-bottom:6px}.chips{white-space:normal;min-width:220px}.chip{display:inline-block;background:#242d39;padding:4px 9px;border-radius:6px;margin:4px 4px 0 0;font-size:12px}details{margin:10px 0;padding:0}summary{padding:16px 20px;overflow-wrap:anywhere}summary .chips{margin-top:6px}summary b{margin-left:8px}details .scroll{padding:0 18px 12px}.hint{padding:6px 18px 15px;color:var(--sub)}.legend{font-size:12px;color:var(--sub)}.tag{color:var(--green);background:#17302e;border-radius:6px;font-size:11px;padding:3px 8px;letter-spacing:1px}footer{padding:18px 0 36px;color:var(--sub);font-size:12px}.pill{border-radius:6px;padding:3px 6px;font-size:12px;background:#273242}.pager{margin:14px 0;justify-content:center}[hidden]{display:none!important}
 @media(max-width:1000px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:1fr}}@media(max-width:630px){body{font-size:13px}.card{padding:13px}.toolbar select{max-width:100%;flex:1}.metrics{gap:8px}.toolbar input{flex-basis:75%}nav{gap:16px}nav button{font-size:13px}.brand{font-size:19px}header{padding:14px 0}h1{font-size:20px}.kpi{font-size:25px}.card .spread{gap:6px}.tag{display:none}.barline{margin:10px 0}}
+
+
+
+#rivalFilter{max-width:min(280px,100%);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--green)}
+#hudOpen{margin-left:auto;color:var(--green)}
+#hud{width:min(1340px,97vw);max-width:97vw;max-height:96vh;border:1px solid #394554;border-radius:16px;background:var(--box);color:var(--ink);padding:20px}
+#hud::backdrop{background:#05090ed9}
+#hud h2{font-size:21px}#hud h3{margin:0 0 10px;font-size:14px}
+#hud button,#hud select,#hud input{padding:6px 10px;font-size:13px}
+#hud input[type=range]{padding:0;accent-color:var(--green);cursor:pointer;width:100%;min-width:0}
+#hud input[type=checkbox]{accent-color:var(--green);margin:0}
+#hud input[type=color]{width:48px;height:32px;padding:2px;cursor:pointer}
+#hud input[type=number]{width:74px}
+#hud .flex{gap:8px}
+#hud label{color:#becbd9;font-size:13px;display:flex;gap:6px;align-items:center}
+#hud button.on,#hud button[aria-pressed=true]{background:#163835;color:var(--green);border-color:#36796e}
+#hud button:disabled{opacity:.42;cursor:default}
+#hudStage{margin:12px 0;background:#0c1118;border:1px solid #344353;border-radius:10px;overflow:hidden}
+#hudStage svg{display:block;width:100%;height:auto;touch-action:none;user-select:none}
+#hudStage:fullscreen svg{height:100vh}
+#hudStage [data-slot]{cursor:grab}
+#hudStage [data-slot]:hover rect{stroke:#fff;stroke-dasharray:4 3}
+.hudCard{background:#10151c;border:1px solid var(--edge);border-radius:10px;padding:14px}
+#hudCells{display:grid;grid-template-columns:76px repeat(4,1fr);gap:5px;align-items:center;text-align:center;font-size:12px;color:var(--sub)}
+#hudCells button{padding:4px 0;width:100%;display:flex;align-items:center;justify-content:center;gap:4px;height:26px}
+#hudCells button.off{opacity:.55;text-decoration:line-through}
+#hudCells button.sel{outline:2px solid var(--green)}
+#hudCells b{width:8px;height:8px;border-radius:50%}
+#hud .hudTrack{display:grid;grid-template-columns:70px 1fr 48px;align-items:center;margin:8px 0}
+.hudTrack output{text-align:right;color:var(--green)}
+.hudFoot{border-top:1px solid var(--edge);padding-top:12px}
+#hudSave{background:var(--green);color:#0a2922;font-weight:700}
+#hudStatus{color:var(--green)}#hudWarning{color:var(--orange)}
+#hud [hidden]{display:none}
+#hud{padding:20px;width:min(1080px,96vw);background:#151b24}
+#hud .hudFoot{position:sticky;bottom:-20px;z-index:2;background:#151b24;padding:14px 0;margin:16px 0 -10px}
+#hud .hudFoot .hudTrack{width:min(260px,100%)}
+#hudStage{margin:14px 0;background:#324451}
+#hudStage svg{max-height:52vh}
+#hudStage:fullscreen svg{max-height:none;background:#060b10}
+#hudBar,#hudViews{background:#1e2733;border:1px solid #303c4c;border-radius:11px;justify-content:center;min-height:60px;padding:10px}
+#hud #hudBar{gap:16px}
+#hudSelected,#hudFont{color:var(--green);font-weight:650}
+#hud #hudFont{width:44px;appearance:textfield;padding:5px;text-align:center;background:transparent;border:0;font-size:15px}
+#hudFont::-webkit-inner-spin-button{appearance:none}
+#hud #hudMinus,#hud #hudPlus{font-size:16px;padding:1px 9px;background:#2c3949}
+#hud #hudColor{width:31px;padding:0;border:0;background:none}
+#hudColor::-webkit-color-swatch{border:1px solid #ffffff50;border-radius:6px}
+#hudShow,#hudPreview,#hudMore{background:transparent;border-color:transparent}
+#hud #hudSave{padding:9px 16px}
+#hudStatus{font-size:12px;color:var(--sub)}
+#hudWarning:empty{display:none}
+#hudPosition{position:relative;display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:0 10px 8px}
+#hudPosition .hudTrack{flex:1;min-width:min(245px,100%)}
+#hudLimit{position:absolute;right:8px;bottom:calc(100% + 20px);padding:4px 9px;border-radius:5px;background:#121922eb;color:var(--orange);pointer-events:none}
+#hudLimit:empty{display:none}
+#hudStage:not(:fullscreen) svg{aspect-ratio:1080/420}
+#hudStage:fullscreen svg{aspect-ratio:auto}
+#hudExtra{display:grid;grid-template-columns:1fr 1.19fr 1fr;gap:10px;margin-top:14px}
+#hudExtra .flex,#hudRead{margin:10px 0}
+#hud #hudExtra input[type=number]{width:58px;padding:5px}
+@media(max-width:960px){#hudExtra{grid-template-columns:1fr}#hud .hudFoot{position:static}#hud #hudBar{gap:8px}}
 </style></head><body>
 <header><div class="flex brand"><svg class="logo" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3"><path d="M2 13V3h10M20 3h10v10M30 20v9H20M12 29H2v-9M8 20l6-6 4 4 7-8"/></svg>HitAccuracy <span class="tag">R5 · 1V1</span></div><small id="last"></small></header>
 <main>
-<nav><button data-tab="0" class="active">训练总览</button><button data-tab="1">武器分析</button><button data-tab="2">对手排行</button><button data-tab="3">对局历史</button></nav>
+<nav><button data-tab="0" class="active">训练总览</button><button data-tab="1">武器分析</button><button data-tab="2">对手排行</button><button data-tab="3">对局历史</button><button id="hudOpen">游戏内 UI 设置</button></nav>
 <div class="spread"><h1 id="title">训练总览</h1><small id="counts" aria-live="polite"></small></div>
-<div class="toolbar"><select id="period" aria-label="日期范围"><option value="0">全部日期</option><option value="1">最近一天</option><option value="7">近 7 天</option><option value="30">近 30 天</option></select><select id="server" aria-label="服务器"></select><select id="weapon" aria-label="武器"></select><input type="search" id="q" placeholder="搜索对手、UID、地图、日期或武器" aria-label="搜索战绩"><button id="reset">重置</button></div>
+<div class="toolbar"><select id="period" aria-label="日期范围"><option value="0">全部日期</option><option value="1">最近一天</option><option value="7">近 7 天</option><option value="30">近 30 天</option></select><select id="server" aria-label="服务器"></select><select id="weapon" aria-label="武器"></select><button id="rivalFilter" hidden title="取消对手筛选"></button><input type="search" id="q" placeholder="搜索对手、UID、地图、日期或武器" aria-label="搜索战绩"><button id="reset">重置</button></div>
 <div id="dashboard"></div>
 <details><summary>统计口径与数据来源</summary><div class="hint">
-<p>时间均取自本地日志，以最新记录日期计算最近 N 天。筛选后按总命中数 ÷ 总发数计算。霰弹单列命中发数和伤害。事件直读取自游戏伤害通知，血盾估算来自旧记录或兼容模式。已确认命中但伤害为零的武器小局不参与伤害比例。命中排行仅统计新版，明细中 ≈ 表示由旧日志单发命中回调补记。只记录命中次数的旧霰弹数据在历史明细标注“旧命中”，不参与两项比例。旧昵称 * 来自唯一命中目标推断。相同 UID 合并，无 UID 时按昵称分组，可能有重名。</p>
+<p>时间均取自本地日志，以最新记录日期计算最近 N 天。普通枪按总命中数 ÷ 总发数计算。霰弹枪单独按累计伤害 ÷ 累计理论满伤计算。当前版本按血盾下降量估算，旧记录也可能来自伤害事件。打空计零，有伤害通知但未采到数值时剔除该枪该局的理论满伤。旧记录缺少伤害数据时仅显示开火数。旧昵称 * 来自唯一命中目标推断。相同 UID 合并，无 UID 时按昵称分组，可能有重名。</p>
 <p>首中耗时从小局第一枪到第一次可归因伤害回调，包含网络和弹道延迟。中位数仅使用有命中的样本，≈ 表示旧调试时间估算。弹匣分析从 v0.3 开始。按普通枪弹匣容量四等分，分母是各段实际消耗，回调匹配此前最近的未配对位置，延迟可造成段间偏移。</p>
 <p>一梭击杀率为估算。分母是普通枪满弹匣起手、结局为 KILL 或 SELF_DOWN 的新版 1v1 小局。v0.5 优先按击杀事件判定，缺少标志时保留血盾估算，单独击倒不算击杀。无法归属弹匣的击杀事件不纳入。分子要求击杀来自首个弹匣、本局只使用同一连续弹匣、有命中、未观察到近战或爆炸等其他伤害。换枪或补弹后继续开火算失败。弹量回写和未观测的伤害可能影响判断。按武器筛选时，首中与一梭按起手枪统计。明细中的开火对账显示客户端预测攻击次数与弹匣消耗，差异不改变正式战绩。</p>
 <p>连续训练按相邻小局结算间隔不超过 10 分钟划分，时长从首次结算算起，跨图可以连续。热身和疲劳是分段表现的描述，受对手、枪型和样本量影响。图表中的横线表示数据不足。</p>
 </div></details>
-<footer>本地离线报告 · 双击「查看战绩.cmd」刷新最新战绩　 /　HitAccuracy 客户端 0.5.6 · 面板 0.6.3</footer></main>
+<footer>本地离线报告 · 双击「查看战绩.cmd」刷新最新战绩　 /　HitAccuracy 客户端 0.5.16 · 面板 0.6.13</footer></main>
 <script type="application/json" id="data"><!--DATA--></script>
 <script>
 'use strict';
@@ -27,13 +89,17 @@ const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 const fmt=n=>n.toLocaleString('zh-CN'), pct=(a,b)=>b?(100*a/b).toFixed(1)+'%':'—';
 const ratio=t=>pct(t.h,t.s), empty=(text,sub='')=>'<div class="empty"><b>'+text+'</b>'+sub+'</div>';
 const names={r97:'R-99',volt_smg:'Volt',pdw:'Prowler',rspn101:'R-301',vinson:'Flatline',energy_ar:'Havoc',wingman:'Wingman',mastiff:'Mastiff',shotgun:'EVA-8',energy_shotgun:'Peacekeeper'};
-const legacyShell=(w,n)=>!n&&['shotgun','mastiff','energy_shotgun'].includes(w);
-const gun=w=>Object.hasOwn(names,w)?names[w]:w, uid=r=>r.uid&&!['0','-1'].includes(r.uid)?r.uid:'';
-let tab=0, page=0, trend='30', minW=50, minO=3, minShots=50, selected='', display=[], all=[], byGame=[];
+const gun=w=>Object.hasOwn(names,w)?names[w]:w;
+const weaponNames=new Set(), all=[], byGame=[];
+let tab=0, page=0, trend='30', minW=50, minO=3, minShots=50, selected='', rival='', display=[], selection;
 for(const [id,[server,map,rows]] of games.entries()){
- byGame[id]=rows.map(([time,name,uid,inferred,reason,weapons,first,clip,mags,old,opening,outcome,quality,suspect],i)=>{
- const text=[time,server,map,name,uid,...weapons.flatMap(w=>[w[0],gun(w[0])])].join(' ').toLowerCase();
- return {id,time,server,map,name,uid,inferred,reason,weapons,first,clip,mags,old,opening,outcome,quality,suspect,num:i+1,text,ts:Date.parse(time.replace(' ','T')+'Z')};
+ byGame[id]=rows.map(([time,name,rawUid,inferred,reason,weapons,first,clip,mags,old,opening,outcome,quality,suspect],i)=>{
+  const uid=rawUid&&rawUid!=='0'&&rawUid!=='-1'?rawUid:'';
+  const rivalKey=uid?'id:'+uid:name?'name:'+name:'';
+  const fields=[time,server,map,name,rawUid];
+  for(const [w] of weapons){weaponNames.add(w);fields.push(w,gun(w))}
+  const text=fields.join(' ').toLowerCase();
+  return {id,time,server,map,name,uid,rivalKey,inferred,reason,weapons,first,clip,mags,old,opening,outcome,quality,suspect,num:i+1,text,ts:Date.parse(time.replace(' ','T')+'Z')};
  });
  for(const row of byGame[id])all.push(row);
 }
@@ -47,32 +113,52 @@ const latest=all.at(-1)?.time;
 $('last').textContent=latest?'最近对局　'+latest:'尚无记录';
 function options(id,head,values,format){
  $(id).add(new Option(head,''));
- for(const v of [...new Set(values)].sort()) $(id).add(new Option(format(v),v));
+ for(const v of [...values].sort()) $(id).add(new Option(format(v),v));
 }
-options('weapon','全部武器',all.flatMap(r=>r.weapons.map(w=>w[0])),gun);
-options('server','全部服务器',games.map(g=>g[0]),s=>s);
-function total(rows,w=selected){
- let h=0,s=0,d=0,m=0,n=0,sh=0,sn=0,missing=0;
- for(const r of rows)for(const [name,a,b,c,hits,old] of r.weapons){
-  if((w&&name!==w)||legacyShell(name,c)) continue;
-  if(c){
-   n+=c;
-   if(hits!=null&&!old){sh+=hits;sn+=c}
-   if(hits>0&&!a){missing+=c;continue}
-   d+=a;m+=b;
-  }else{h+=a;s+=b}
+options('weapon','全部武器',weaponNames,gun);
+options('server','全部服务器',new Set(games.map(g=>g[0])),s=>s);
+function emptyTotal(){return {h:0,s:0,d:0,m:0,n:0,missing:0,legacy:0,direct:0}}
+function addWeapon(t,[name,a,b,n,source]){
+ if(!n){
+  // dashboard_data 把旧霰弹的命中数置为 null，b 只表示开火数。
+  if(a==null){t.legacy+=b;t.n+=b}
+  else{t.h+=a;t.s+=b}
+  return;
  }
- return {h,s,d,m,n,sh,sn,missing};
+ t.n+=n;
+ if(a==null){t.missing+=n;return}
+ if(source==='EVENT')t.direct+=n;
+ t.d+=a;t.m+=b;
 }
-function shellRate(t){return t.m?pct(t.d,t.m):t.missing?'伤害未采到':'—'}
+function total(rows,w=selected){
+ const t=emptyTotal();
+ for(const r of rows)for(const item of r.weapons)if(!w||item[0]===w)addWeapon(t,item);
+ return t;
+}
+function shellRate(t){return t.m?pct(t.d,t.m):t.missing?'伤害未采到':t.legacy?'仅有发数':'—'}
+function shellNotes(t){
+ return (t.missing?' · 缺采样 '+fmt(t.missing)+' 发':'')+(t.legacy?' · 旧记录 '+fmt(t.legacy)+' 发仅计发数':'');
+}
 function timing(rows,w=selected){
- const group=rows.filter(r=>!w||r.opening===w), times=group.filter(r=>r.first!=null&&r.first>=0).map(r=>r.first).sort((a,b)=>a-b);
- const eligible=group.filter(r=>r.clip===0||r.clip===1), k=eligible.reduce((a,r)=>a+r.clip,0),n=times.length;
- return {med:n?Math.round((times[n>>1]+times[(n-1)>>1])/2):null,n,k,den:eligible.length,miss:group.filter(r=>r.first===-1).length,old:group.filter(r=>r.old).length};
+ const times=[],bins=[0,0,0,0,0];
+ let k=0,den=0,miss=0,old=0;
+ for(const r of rows){
+  if(w&&r.opening!==w)continue;
+  if(r.clip===0||r.clip===1){k+=r.clip;den++}
+  const ms=r.first;
+  if(ms===-1)miss++;
+  if(ms==null||ms<0)continue;
+  times.push(ms);
+  bins[ms<150?0:ms<300?1:ms<500?2:ms<1000?3:4]++;
+  if(r.old)old++;
+ }
+ times.sort((a,b)=>a-b);
+ const n=times.length;
+ return {med:n?Math.round((times[n>>1]+times[(n-1)>>1])/2):null,n,k,den,miss,old,bins};
 }
-function metrics(u){
- const t=total(display);
- const cards=[['普通枪命中率',ratio(t),fmt(t.h)+' 命中 / '+fmt(t.s)+' 发'],['首次命中 · 中位耗时',u.med===null?'—':u.med+' <sub>ms</sub>',u.n?u.n+' 次首中 · '+u.old+' 次旧日志估算': '暂无首中样本'],['一梭击杀率 · 估算',pct(u.k,u.den),u.den?u.k+' 次一梭 / '+u.den+' 个有效小局':'等待新版满弹匣对局'],['霰弹伤害达成率',pct(t.d,t.m),t.n?(t.m?fmt(t.d)+' / '+fmt(t.m)+' 伤害':'')+(t.missing?' 缺采样 '+t.missing+' 发':'')+(t.sn?' · 命中 '+t.sh+'/'+t.sn:''):'无霰弹记录']];
+function metrics(u,t){
+ const shells=t.n?fmt(t.n)+' 发'+(t.m?' · '+fmt(t.d)+' / '+fmt(t.m)+' 伤害':'')+shellNotes(t):'无霰弹记录';
+ const cards=[['普通枪命中率',ratio(t),fmt(t.h)+' 命中 / '+fmt(t.s)+' 发'],['首次命中 · 中位耗时',u.med===null?'—':u.med+' <sub>ms</sub>',u.n?u.n+' 次首中 · '+u.old+' 次旧日志估算': '暂无首中样本'],['一梭击杀率 · 估算',pct(u.k,u.den),u.den?u.k+' 次一梭 / '+u.den+' 个有效小局':'等待新版满弹匣对局'],['霰弹伤害达成率',pct(t.d,t.m),shells]];
  return '<div class="metrics">'+cards.map(([k,v,f])=>'<div class="card"><div class="muted">'+k+'</div><div class="kpi">'+v+'</div><small>'+f+'</small></div>').join('')+'</div>';
 }
 function card(title,body,control=''){return '<section class="card"><div class="spread"><h2>'+title+'</h2>'+control+'</div>'+body+'</section>'}
@@ -82,49 +168,67 @@ function bar(name,a,b,color='var(--green)',note=''){
  return '<div class="barline"><div>'+name+'<small>'+a+' / '+b+'</small></div><div><div class="track"><div style="background:'+color+';width:'+Math.min(100,b?100*a/b:0)+'%"></div></div><small>'+note+'</small></div><b>'+pct(a,b)+'</b></div>';
 }
 function trendCard(){
- const series=[], list=display.map(r=>({...total([r]),time:r.time})).filter(t=>t.s);
- if(trend==='day'){
- for(const t of list){
- const label=t.time.slice(0,10);
- if(series.at(-1)?.label!==label)series.push({label,h:0,s:0});
- series.at(-1).h+=t.h;series.at(-1).s+=t.s;
- }
- }else{
- let h=0,s=0,win=Math.min(+trend,list.length);
- list.forEach((t,i)=>{
- h+=t.h;s+=t.s;
- if(i>=win){h-=list[i-win].h;s-=list[i-win].s}
- if(i>=win-1)series.push({h,s,label:t.time+' · 第 '+(i+1)+' 局'});
- });
- }
  const pick=chooser('trend',[[30,'滚动 30 局'],[100,'滚动 100 局'],['day','按日汇总']],trend);
- if(!series.length)return card('命中率成长曲线',empty('没有普通枪样本'),pick);
- const points=series.map(t=>t.h/t.s*100),lo=Math.max(0,Math.floor(points.reduce((a,b)=>Math.min(a,b),100)/5)*5-5),hi=Math.min(100,Math.ceil(points.reduce((a,b)=>Math.max(a,b),0)/5)*5+5);
+ return card('命中率成长曲线','<div id="trendBody">'+trendBody()+'</div>',pick);
+}
+function trendBody(){
+ const series=[], list=selection.guns;
+ const win=trend==='day'?0:Math.min(+trend,list.length);
+ if(trend==='day'){
+  for(const {r,h,s} of list){
+   const time=r.time.slice(0,10);
+   if(series.at(-1)?.time!==time)series.push({time,h:0,s:0});
+   series.at(-1).h+=h;series.at(-1).s+=s;
+  }
+ }else{
+  let h=0,s=0;
+  list.forEach((t,i)=>{
+   h+=t.h;s+=t.s;
+   if(i>=win){h-=list[i-win].h;s-=list[i-win].s}
+   if(i>=win-1)series.push({h,s,time:t.r.time});
+  });
+ }
+ trendCard.mount=null;
+ if(!series.length)return empty('没有普通枪样本');
+ let low=100,high=0;
+ const points=series.map(t=>{const v=t.h/t.s*100;low=Math.min(low,v);high=Math.max(high,v);return v});
+ const lo=Math.max(0,Math.floor(low/5)*5-5),hi=Math.min(100,Math.ceil(high/5)*5+5);
  const x=i=>points.length===1?370:44+i*642/(points.length-1),y=v=>192-(v-lo)*168/(hi-lo);
  const path=points.map((v,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(v).toFixed(1)).join(' ');
  let grid='';
  for(let i=0;i<5;i++){let v=lo+(hi-lo)*i/4;grid+='<path d="M44 '+y(v)+'H686" stroke="#303b47"/><text x="0" y="'+(y(v)+4)+'">'+Math.round(v)+'%</text>'}
  for(const i of new Set([0,Math.floor(points.length/2),points.length-1])){
- let label=series[i].label;grid+='<text text-anchor="'+(points.length===1?'middle':i===0?'start':i===points.length-1?'end':'middle')+'" x="'+x(i)+'" y="218">'+label.slice(5,trend==='day'?10:16)+'</text>';
+ const label=series[i].time;grid+='<text text-anchor="'+(points.length===1?'middle':i===0?'start':i===points.length-1?'end':'middle')+'" x="'+x(i)+'" y="218">'+esc(label.slice(5,16))+'</text>';
  }
  const svg='<svg viewBox="0 0 700 230" class="plot" id="plot" tabindex="0" role="img" aria-label="命中率趋势，方向键查看数值" fill="#a5b6cb" font-size="12"><defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#65e2bf" stop-opacity=".28"/><stop offset="1" stop-color="#65e2bf" stop-opacity="0"/></linearGradient></defs>'+grid+'<path fill="url(#fill)" d="'+path+' L'+x(points.length-1)+' 192 H'+x(0)+'Z"/><path fill="none" stroke="#7af0cd" stroke-width="2.6" stroke-linejoin="round" d="'+path+'"/><path stroke="#7af0cd" stroke-dasharray="4 4" id="cursor"/><circle id="dot" r="5" fill="#7af0cd" stroke="#10161d" stroke-width="2"/></svg>';
  trendCard.mount=()=>{
- let at=points.length-1;
- function show(i){at=Math.min(points.length-1,Math.max(0,i));const p=series[at];$('cursor').setAttribute('d','M'+x(at)+' 24V192');$('dot').setAttribute('cx',x(at));$('dot').setAttribute('cy',y(points[at]));$('value').textContent=p.label+'　'+ratio(p)+'　'+p.h+'/'+p.s}
- show(at);
+ let at=-1;
+ function show(i){
+  i=Math.min(points.length-1,Math.max(0,i));
+  if(i===at)return;
+  at=i;
+  const p=series[at],label=p.time+(trend==='day'?'':' · 第 '+(at+win)+' 局');
+  $('cursor').setAttribute('d','M'+x(at)+' 24V192');
+  $('dot').setAttribute('cx',x(at));$('dot').setAttribute('cy',y(points[at]));
+  $('value').textContent=label+'　'+ratio(p)+'　'+p.h+'/'+p.s;
+ }
+ show(points.length-1);
  $('plot').onpointermove=e=>{let b=e.currentTarget.getBoundingClientRect();show(Math.round(((e.clientX-b.left)*700/b.width-44)/642*(points.length-1)))};
  $('plot').onkeydown=e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();show(at+(e.key==='ArrowRight'?1:-1))}};
  };
- return card('命中率成长曲线','<p>普通枪 · '+(trend==='day'?'按天合计':'每点最近 '+Math.min(+trend,list.length)+' 个有效小局')+' · 悬停查看明细</p>'+svg+'<div class="chartinfo" id="value"></div>',pick);
+ return '<p>普通枪 · '+(trend==='day'?'按天合计':'每点最近 '+win+' 个有效小局')+' · 悬停查看明细</p>'+svg+'<div class="chartinfo" id="value"></div>';
 }
 function fatigue(){
- const bins=Array.from({length:7},()=>[]);
- display.forEach(r=>{if(total([r]).s)bins[Math.min(6,Math.floor(r.minute/10))].push(r)});
+ const bins=Array.from({length:7},()=>({h:0,s:0,count:0,sessions:new Set()}));
+ for(const {r,h,s} of selection.guns){
+  const bin=bins[Math.min(6,Math.floor(r.minute/10))];
+  bin.h+=h;bin.s+=s;bin.count++;bin.sessions.add(r.session);
+ }
  let bars='',best=null;
- bins.forEach((rows,i)=>{
- const t=total(rows);if(!t.s)return;
+ bins.forEach((t,i)=>{
+ if(!t.s)return;
  const name=i===6?'60+ 分钟':i*10+'–'+(i+1)*10+' 分';
- bars+=bar(name,t.h,t.s,i<2?'var(--blue)':i>=4?'var(--orange)':'var(--green)',rows.length+' 局 · '+new Set(rows.map(r=>r.session)).size+' 次训练');
+ bars+=bar(name,t.h,t.s,i<2?'var(--blue)':i>=4?'var(--orange)':'var(--green)',t.count+' 局 · '+t.sessions.size+' 次训练');
  if(t.s>=100&&(!best||t.h/t.s>best.v))best={name,v:t.h/t.s};
  });
  return card('热身与疲劳','<p>每 10 分钟分段 · 间隔超过 10 分钟重新计时</p>'+ (bars||empty('没有普通枪样本'))+(best?'<p>样本 ≥100 发的最高段　<i>'+best.name+' · '+(best.v*100).toFixed(1)+'%</i></p>':''));
@@ -138,57 +242,75 @@ function stages(){
  const text=n?sums.map(([a,b],i)=>bar(['前 25%','25–50%','50–75%','后 25%'][i],a,b,'var(--blue)')).join(''):empty('暂无弹匣位置样本','新版普通枪开火后采集，旧日志缺少起始弹量');
  return card('弹匣分段命中率','<p>按容量四等分 · '+n+' 段连续射击 · 顶部可切换武器</p>'+text+'<p>按观测到的命中位置估算，空白段没有射击。</p>');
 }
-function firstHit(stats){
- let limits=[150,300,500,1000,Infinity],b=[0,0,0,0,0],s=stats;
- for(const r of display)if((!selected||r.opening===selected)&&r.first!=null&&r.first>=0)b[limits.findIndex(x=>r.first<x)]++;
- return card('首中耗时分布','<p>从第一枪到首个有效伤害回调 · 含网络延迟</p>'+(s.n?b.map((n,i)=>bar(['&lt;150 ms','150–299','300–499','500–999','≥1 秒'][i],n,s.n,'var(--orange)')).join(''):empty('暂无有效首中样本'))+'<p>另有 '+s.miss+' 局已采集但没有确认命中。旧日志未记录的情况不推算。</p>');
+function firstHit(s){
+ return card('首中耗时分布','<p>从第一枪到首个有效伤害回调 · 含网络延迟</p>'+(s.n?s.bins.map((n,i)=>bar(['&lt;150 ms','150–299','300–499','500–999','≥1 秒'][i],n,s.n,'var(--orange)')).join(''):empty('暂无有效首中样本'))+'<p>另有 '+s.miss+' 局已采集但没有确认命中。旧日志未记录的情况不推算。</p>');
+}
+function groupWeapons(){
+ const groups=new Map();
+ for(const r of display)for(const item of r.weapons){
+  const w=item[0];
+  if(selected&&w!==selected)continue;
+  if(!groups.has(w))groups.set(w,{w,rows:[],t:emptyTotal()});
+  const g=groups.get(w);
+  if(g.rows.at(-1)!==r)g.rows.push(r);
+  addWeapon(g.t,item);
+ }
+ return [...groups.values()];
+}
+function gunTable(){
+ const guns=selection.weapons.filter(o=>o.t.s>=minW).sort((a,b)=>b.t.h/b.t.s-a.t.h/a.t.s||b.t.s-a.t.s);
+ if(!guns.length)return empty('暂无达到门槛的普通枪','可降低最低发数或调整筛选');
+ for(const g of guns)g.u??=timing(g.rows,g.w);
+ return table(['排名','武器','小局','命中 / 发数','命中率','首中中位数','一梭击杀率'],guns.map(({w,t,u,rows},i)=>[
+  '<span class="rank">'+String(i+1).padStart(2,'0')+'</span>',
+  '<button class="link" data-weapon="'+esc(w)+'">'+esc(gun(w))+'</button><small>'+esc(w)+'</small>',
+  rows.length,fmt(t.h)+' / '+fmt(t.s),'<i class="num">'+ratio(t)+'</i>',
+  u.med==null?'—':u.med+' ms',pct(u.k,u.den)+(u.den?'<small>'+u.k+'/'+u.den+'</small>':'')
+ ]));
 }
 function weaponRanks(){
- const groups=new Map();
- for(const r of display)for(const [name,a,b,n] of r.weapons){
- if(legacyShell(name,n))continue;
- if(selected&&name!==selected)continue;
- if(!groups.has(name))groups.set(name,new Set());
- groups.get(name).add(r);
- }
- const items=[...groups].map(([w,set])=>{const rows=[...set],t=total(rows,w);return {w,rows,t,u:timing(rows,w)}});
- let guns=items.filter(o=>o.t.s&&o.t.s>=minW).sort((a,b)=>b.t.h/b.t.s-a.t.h/a.t.s||b.t.s-a.t.s);
+ const items=selection.weapons??=groupWeapons();
  const shells=items.filter(o=>o.t.n).sort((a,b)=>(b.t.m?b.t.d/b.t.m:-1)-(a.t.m?a.t.d/a.t.m:-1));
- let html=card('武器熟练度排行','<p>普通枪按累计命中率降序 · 点击枪名查看该武器的分段与趋势</p>'+(guns.length?table(['排名','武器','小局','命中 / 发数','命中率','首中中位数','一梭击杀率'],guns.map(({w,t,u,rows},i)=>[
- '<span class="rank">'+String(i+1).padStart(2,'0')+'</span>','<button class="link" data-weapon="'+esc(w)+'">'+esc(gun(w))+'</button><small>'+esc(w)+'</small>',rows.length,fmt(t.h)+' / '+fmt(t.s),'<i class="num">'+ratio(t)+'</i>',u.med==null?'—':u.med+' ms',pct(u.k,u.den)+(u.den?'<small>'+u.k+'/'+u.den+'</small>':'')])):empty('暂无达到门槛的普通枪','可降低最低发数或调整筛选')),chooser('minW',[[1,'所有样本'],[50,'至少 50 发'],[200,'至少 200 发'],[500,'至少 500 发']],minW));
- if(shells.length)html+='<div style="margin-top:14px">'+card('霰弹伤害排行',table(['武器','小局','发数','新版命中 / 发数','记录 / 理论伤害','伤害达成率'],shells.map(({w,t,rows})=>[esc(gun(w)),rows.length,t.n,t.sn?t.sh+' / '+t.sn+' · '+pct(t.sh,t.sn):'—',t.m?t.d+' / '+t.m:'—',shellRate(t)])))+'</div>';
+ const pick=chooser('minW',[[1,'所有样本'],[50,'至少 50 发'],[200,'至少 200 发'],[500,'至少 500 发']],minW);
+ let html=card('武器熟练度排行','<p>普通枪按累计命中率降序 · 点击枪名查看该武器的分段与趋势</p><div id="gunTable">'+gunTable()+'</div>',pick);
+ if(shells.length)html+='<div style="margin-top:14px">'+card('霰弹伤害排行',table(['武器','小局','发数','记录 / 理论伤害','伤害达成率'],shells.map(({w,t,rows})=>[esc(gun(w)),rows.length,t.n+shellNotes(t),t.m?t.d+' / '+t.m:'—',shellRate(t)])))+'</div>';
  return html;
 }
-function rivals(){
+function groupRivals(){
  const groups=new Map();
- for(const r of display){
- if(!r.name&&!uid(r)||!total([r]).s)continue;
- const key=uid(r)?'id:'+uid(r):'name:'+r.name;
- if(!groups.has(key))groups.set(key,[]);
- groups.get(key).push(r);
+ for(const {r,h,s} of selection.guns){
+  const key=r.rivalKey;
+  if(!key)continue;
+  if(!groups.has(key))groups.set(key,{count:0,h:0,s:0});
+  const t=groups.get(key);
+  t.count++;t.h+=h;t.s+=s;t.last=r;
  }
- const list=[...groups.values()].map(rows=>({rows,t:total(rows),r:rows.at(-1)})).filter(x=>x.rows.length>=minO&&x.t.s>=minShots).sort((a,b)=>a.t.h/a.t.s-b.t.h/b.t.s||b.t.s-a.t.s);
- const base=total(display);
- const body=list.length?table(['排名','对手 / UID','交手','命中 / 发数','对其命中率','对比当前平均','最近交手'],list.map(({rows,t,r},i)=>{
- const diff=100*(t.h/t.s-base.h/base.s);
- return [i+1,'<button class="link" data-rival="'+esc(uid(r)||r.name)+'">'+esc(r.name||uid(r))+(r.inferred?' *':'')+'</button><small>'+esc(uid(r)||'按昵称分组')+'</small>',rows.length,t.h+' / '+t.s,'<b class="orange">'+ratio(t)+'</b>',(diff>0?'+':'')+diff.toFixed(1)+' 个百分点',r.time];
+ return [...groups.values()].sort((a,b)=>a.h/a.s-b.h/b.s||b.s-a.s);
+}
+function rivalTable(){
+ const items=selection.rivals??=groupRivals();
+ const list=items.filter(t=>t.count>=minO&&t.s>=minShots);
+ const base=selection.t;
+ return list.length?table(['排名','对手 / UID','交手','命中 / 发数','对其命中率','对比当前平均','最近交手'],list.map((t,i)=>{
+ const r=t.last,diff=100*(t.h/t.s-base.h/base.s);
+ return [i+1,'<button class="link" data-rival="'+esc(r.rivalKey)+'">'+esc(r.name||r.uid)+(r.inferred?' *':'')+'</button><small>'+esc(r.uid||'按昵称分组')+'</small>',t.count,t.h+' / '+t.s,'<b class="orange">'+ratio(t)+'</b>',(diff>0?'+':'')+diff.toFixed(1)+' 个百分点',esc(r.time)];
  })):empty('暂无达到门槛的对手','试试降低交手次数或最低发数');
- return card('最难命中的对手','<p>普通枪命中率从低到高 · 仅计有普通枪射击的小局 · 点击对手查看交手记录</p>'+body, '<div class="flex">'+chooser('minO',[[1,'至少 1 局'],[3,'至少 3 局'],[5,'至少 5 局'],[10,'至少 10 局']],minO)+chooser('minShots',[[1,'所有发数'],[50,'至少 50 发'],[100,'至少 100 发'],[300,'至少 300 发']],minShots)+'</div>');
+}
+function rivals(){
+ return card('最难命中的对手','<p>普通枪命中率从低到高 · 仅计有普通枪射击的小局 · 点击对手查看交手记录</p><div id="rivalTable">'+rivalTable()+'</div>', '<div class="flex">'+chooser('minO',[[1,'至少 1 局'],[3,'至少 3 局'],[5,'至少 5 局'],[10,'至少 10 局']],minO)+chooser('minShots',[[1,'所有发数'],[50,'至少 50 发'],[100,'至少 100 发'],[300,'至少 300 发']],minShots)+'</div>');
 }
 function chips(rows){
  const g=new Map();
- for(const r of rows)for(const [raw,a,b,n,hits,old,source] of r.weapons){
-  const w=legacyShell(raw,n)?gun(raw)+' · 旧命中':raw;
-  if(!g.has(w))g.set(w,{a:0,b:0,n:0,h:0,s:0,old:0,missing:0,direct:0});
-  const v=g.get(w);v.n+=n;if(source==='EVENT')v.direct+=n;
-  if(old)v.old++;else if(hits!=null){v.h+=hits;v.s+=n}
-  if(n&&hits>0&&!a)v.missing+=n;
-  else{v.a+=a;v.b+=b}
+ for(const r of rows)for(const item of r.weapons){
+  const w=item[0];
+  if(!g.has(w))g.set(w,emptyTotal());
+  addWeapon(g.get(w),item);
  }
  return '<div class="chips">'+[...g].map(([w,v])=>{
-  const hit=(v.s?' · 命中 '+v.h+'/'+v.s:'')+(v.old?' · ≈ 旧日志命中 '+v.old+' 发':'');
-  const dmg=v.b?(v.n?(v.direct===v.n?' · 事件直读':v.direct?' · 混合来源':' · 血盾估算'):'')+'　'+pct(v.a,v.b)+'　'+v.a+'/'+v.b:'';
-  return '<span class="chip">'+esc(gun(w))+hit+'<small>'+dmg+(v.missing?' · 伤害未采到 '+v.missing+' 发':'')+(v.n?' · 共 '+v.n+' 发':'')+'</small></span>';
+  const normal=v.s?'　'+ratio(v)+'　'+v.h+'/'+v.s:'';
+  const source=v.direct===v.n-v.missing-v.legacy?'事件直读':v.direct?'混合来源':'血盾估算';
+  const dmg=v.m?' · '+source+'　'+pct(v.d,v.m)+'　'+v.d+'/'+v.m:'';
+  return '<span class="chip">'+esc(gun(w))+'<small>'+normal+dmg+(v.n?' · 共 '+v.n+' 发':'')+shellNotes(v)+'</small></span>';
  }).join('')+'</div>';
 }
 function resultDetail(r){
@@ -199,6 +321,8 @@ function resultDetail(r){
  else if(source==='HP')labels.push('击杀 · 血盾估算');
  else if(r.reason==='SELF_DOWN')labels.push('自身死亡');
  else if(r.reason==='KILL')labels.push('击杀 · 旧记录');
+ if(r.reason==='DISABLED')labels.push('关闭采集 · 部分记录');
+ else if(r.reason==='PLAYER_LOST')labels.push('玩家暂不可用 · 部分记录');
  return labels.length?'<small>'+labels.join(' / ')+'</small>':'';
 }
 function qualityDetail(r){
@@ -222,13 +346,16 @@ function magDetail(r){
 function roundTable(rows){
  return table(['小局','结算时间','对手 / UID · 结果','普通枪','霰弹伤害','首中','一梭','武器明细'],rows.map(r=>{
  const v=total([r],'');
- return ['#'+r.num,r.time,esc(r.name||'未知')+(r.inferred?' *':'')+'<small>'+esc(uid(r))+'</small>'+resultDetail(r),ratio(v),shellRate(v),r.first==null?'—':r.first<0?'未命中':(r.old?'≈':'')+r.first+' ms',r.clip===1?'<i>成功</i>':r.clip===0?'未达成':'—',chips([r])+qualityDetail(r)+magDetail(r)+auditDetail(r)];
+ return ['#'+r.num,esc(r.time),esc(r.name||'未知')+(r.inferred?' *':'')+'<small>'+esc(r.uid)+'</small>'+resultDetail(r),ratio(v),shellRate(v),r.first==null?'—':r.first<0?'未命中':(r.old?'≈':'')+r.first+' ms',r.clip===1?'<i>成功</i>':r.clip===0?'未达成':'—',chips([r])+qualityDetail(r)+magDetail(r)+auditDetail(r)];
  }));
 }
-function historyView(){
+function matchedGames(){
  const groups=new Map();
  for(const r of display){if(!groups.has(r.id))groups.set(r.id,[]);groups.get(r.id).push(r)}
- const list=[...groups].reverse(), pages=Math.ceil(list.length/8);
+ return [...groups].reverse();
+}
+function historyView(){
+ const list=selection.games??=matchedGames(), pages=Math.ceil(list.length/8);
  const visible=list.slice(page*8,page*8+8);
  historyView.mount=()=>{
   for(const el of document.querySelectorAll('details[data-game-rows]')){
@@ -241,52 +368,432 @@ function historyView(){
  };
  const matches=visible.map(([id,rows],idx)=>{
  const full=byGame[id],a=full[0],z=full.at(-1),t=total(full,''),u=timing(full,'');
- return '<details '+(!idx?'open':'data-game-rows="'+idx+'"')+'><summary><time>'+esc(a.time)+' – '+esc(z.time.slice(0,10)===a.time.slice(0,10)?z.time.slice(11):z.time)+'</time><b>'+esc(a.server)+'</b>　<small>'+esc(a.map)+'</small><div>整场 '+full.length+' 局 · 匹配 '+rows.length+' 局　　 命中 <i>'+ratio(t)+'</i> '+t.h+'/'+t.s+'　霰弹 '+pct(t.d,t.m)+'　首中 '+(u.med==null?'—':u.med+' ms')+'　一梭 '+pct(u.k,u.den)+'</div>'+chips(full)+'</summary>'+(idx?'':roundTable(rows))+'</details>';
+ return '<details '+(!idx?'open':'data-game-rows="'+idx+'"')+'><summary><time>'+esc(a.time)+' – '+esc(z.time.slice(0,10)===a.time.slice(0,10)?z.time.slice(11):z.time)+'</time><b>'+esc(a.server)+'</b>　<small>'+esc(a.map)+'</small><div>整场 '+full.length+' 局 · 匹配 '+rows.length+' 局　　 普通枪 <i>'+ratio(t)+'</i> '+(t.s?t.h+'/'+t.s:'')+'　霰弹伤害 '+shellRate(t)+'　首中 '+(u.med==null?'—':u.med+' ms')+'　一梭 '+pct(u.k,u.den)+'</div>'+chips(full)+'</summary>'+(idx?'':roundTable(rows))+'</details>';
  }).join('');
  return '<p>整场汇总包含本场全部已记录数据，明细仅列匹配的小局。兼容模式下霰弹伤害按血盾差估算。— 表示无数据或不符合统计条件。</p>'+matches+(pages>1?'<div class="flex pager"><button data-page="-1" '+(page?'':'disabled')+'>上一页</button>'+(page+1)+' / '+pages+'<button data-page="1" '+(page+1>=pages?'disabled':'')+'>下一页</button></div>':'');
 }
-function draw(){
+function filterRows(){
  selected=$('weapon').value;
- const server=$('server').value,days=+$('period').value,words=$('q').value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+ const server=$('server').value,days=+$('period').value,query=$('q').value.toLowerCase().trim();
+ const key=JSON.stringify([selected,server,days,query,rival]);
+ if(selection?.key===key)return;
+ page=0;
+ const words=query?query.split(/\s+/):[];
  const cutoff=latest&&days?Date.parse(latest.slice(0,10)+'T00:00:00Z')-(days-1)*86400000:-Infinity;
- display=all.filter(r=>r.ts>=cutoff&&(!server||r.server===server)&&(!selected||r.weapons.some(w=>w[0]===selected))&&words.every(k=>r.text.includes(k)));
- document.querySelectorAll('nav button').forEach((el,i)=>{el.classList.toggle('active',tab===i);if(tab===i)$('title').textContent=el.textContent});
- $('counts').textContent=new Set(display.map(r=>r.id)).size+' 场　/　'+fmt(display.length)+' 小局　/　'+new Set(display.map(r=>r.session)).size+' 次训练';
+ const t=emptyTotal(),guns=[],games=new Set(),sessions=new Set();
+ display=[];
+ for(const r of all){
+  if(!(r.ts>=cutoff)||(server&&r.server!==server)||(rival&&r.rivalKey!==rival))continue;
+  if(words.length&&!words.every(k=>r.text.includes(k)))continue;
+  const hits=t.h,shots=t.s;
+  let matched=false;
+  for(const item of r.weapons){
+   if(selected&&item[0]!==selected)continue;
+   matched=true;
+   addWeapon(t,item);
+  }
+  if(!matched)continue;
+  display.push(r);games.add(r.id);sessions.add(r.session);
+  // 同一局的普通枪合并为一个趋势点。霰弹独占的小局仍保留在历史和训练统计中。
+  if(t.s>shots)guns.push({r,h:t.h-hits,s:t.s-shots});
+ }
+ selection={key,t,guns,stats:timing(display)};
+ $('counts').textContent=games.size+' 场　/　'+fmt(display.length)+' 小局　/　'+sessions.size+' 次训练';
+ $('rivalFilter').hidden=!rival;
+ $('rivalFilter').textContent=rival?'×　'+(rival.startsWith('id:')?'UID '+rival.slice(3):'无 UID 昵称 '+rival.slice(5)):'';
+}
+function draw(){
+ filterRows();
+ document.querySelectorAll('nav button[data-tab]').forEach((el,i)=>{el.classList.toggle('active',tab===i);if(tab===i)$('title').textContent=el.textContent});
+ trendCard.mount=historyView.mount=null;
  if(!display.length){$('dashboard').innerHTML=empty(all.length?'没有匹配的小局':'暂无对局记录',all.length?'调整筛选条件或点击重置':'完成一场对局后双击「查看战绩.cmd」');return}
- trendCard.mount=null;
- const stats=timing(display);
- let html=metrics(stats);
+ const stats=selection.stats;
+ let html=metrics(stats,selection.t);
  if(tab===0)html+='<div class="grid wide">'+trendCard()+fatigue()+'</div><div class="grid">'+firstHit(stats)+stages()+'</div>';
  if(tab===1)html+='<div class="grid">'+stages()+trendCard()+'</div>'+weaponRanks();
  if(tab===2)html+=rivals();
  if(tab===3)html+=historyView();
  $('dashboard').innerHTML=html;
- if($('plot'))trendCard.mount();
- if(tab===3)historyView.mount();
+ trendCard.mount?.();
+ historyView.mount?.();
 }
-function refresh(){page=0;draw()}
+let debounce;
+function refresh(){clearTimeout(debounce);page=0;draw()}
 document.addEventListener('change',e=>{
- switch(e.target.id){
- case 'trend':trend=e.target.value;break;
- case 'minO':minO=+e.target.value;break;
- case 'minShots':minShots=+e.target.value;break;
- case 'minW':minW=+e.target.value;break;
- case 'period':case 'weapon':case 'server':break;
- default:return;
+ // 只更新受影响的内容，保留选择框焦点和其他图表的当前查看位置。
+ const {id,value}=e.target;
+ switch(id){
+ case 'trend':trend=value;$('trendBody').innerHTML=trendBody();trendCard.mount?.();break;
+ case 'minO':minO=+value;$('rivalTable').innerHTML=rivalTable();break;
+ case 'minShots':minShots=+value;$('rivalTable').innerHTML=rivalTable();break;
+ case 'minW':minW=+value;$('gunTable').innerHTML=gunTable();break;
+ case 'period':case 'weapon':case 'server':refresh();break;
  }
- refresh();
 });
 document.addEventListener('click',e=>{
  const el=e.target.closest('button');if(!el)return;
+ if(el.closest('#hud')||el.id==='hudOpen')return;
  const d=el.dataset;
- if(d.page){page+=+d.page;draw();window.scrollTo(0,0);return}
- if(d.tab!==undefined)tab=+d.tab;
- if(d.weapon){$('weapon').value=d.weapon;window.scrollTo(0,0)}
- if(d.rival){$('q').value=d.rival;tab=3;window.scrollTo(0,0)}
- if(el.id==='reset'){$('weapon').value=$('server').value=$('q').value='';$('period').value='0';minO=3;minShots=minW=50}
+ if(d.page){clearTimeout(debounce);page+=+d.page;draw();window.scrollTo(0,0);return}
+ if(d.tab!==undefined){if(tab===+d.tab)return;tab=+d.tab}
+ else if(d.weapon){$('weapon').value=d.weapon;window.scrollTo(0,0)}
+ else if(d.rival){rival=d.rival;tab=3;window.scrollTo(0,0)}
+ else if(el.id==='rivalFilter')rival='';
+ else if(el.id==='reset'){rival='';$('weapon').value=$('server').value=$('q').value='';$('period').value='0';minO=3;minShots=minW=50}
+ else return;
  refresh();
 });
-let debounce;
 $('q').addEventListener('input',()=>{clearTimeout(debounce);debounce=setTimeout(refresh,130)});
 draw();
+</script>
+<dialog id="hud" aria-labelledby="hudTitle">
+<div class="spread"><div><h2 id="hudTitle">游戏内 UI 设置</h2><p id="hudHint"></p></div>
+ <div class="flex"><select id="hudSample" aria-label="武器组合预览"><option value="guns">普通枪 + 普通枪</option><option value="mixed">普通枪 + 霰弹枪</option><option value="three" selected>三把普通枪</option><option value="threeMixed">两把普通枪 + 霰弹枪</option></select><button id="hudUndo">↶　撤销</button><button id="hudReset">恢复默认</button><button id="hudClose" aria-label="关闭">✕</button></div></div>
+ <div class="hudGrid">
+  <div id="hudStage"><svg viewBox="0 0 800 360" font-family="Microsoft YaHei,sans-serif"><defs><g id="hudArena"><defs><linearGradient id="bg" x2=".35" y2="1"><stop stop-color="#1d2d3a"/><stop offset=".6" stop-color="#617783"/><stop offset="1" stop-color="#a5b4b6"/></linearGradient><linearGradient id="rail" x2="1" y2=".2"><stop stop-color="#26353e"/><stop offset="1" stop-color="#62707a"/></linearGradient><pattern id="mesh" width="34" height="34" patternUnits="userSpaceOnUse" patternTransform="skewX(-12)"><path d="M0 34V0H34" fill="none" stroke="#cee8ea" opacity=".08"/></pattern></defs><rect width="1080" height="420" fill="url(#bg)"/><path fill="#192932" opacity=".5" d="M0 0H331L184 315H0ZM1080 0H818L913 307H1080Z"/><path fill="#253443" d="M0 0H240L98 285H0ZM1080 0H906L985 255H1080Z"/><path fill="url(#rail)" d="M0 260L283 316H760L1080 260V420H0Z"/><path fill="#263944" d="M0 336L332 360H716L1080 329V420H0Z"/><path stroke="#faac69" opacity=".65" stroke-width="4" d="M0 274L200 313M1080 275L920 306"/><path stroke="#afc9ce" opacity=".4" d="M0 335L305 360H730L1080 330M80 420L374 360M1020 420L690 360"/><rect width="1080" height="420" fill="url(#mesh)"/><rect width="1080" height="420" fill="#0c1823" opacity=".2"/></g><linearGradient id="sky" x2=".8" y2="1"><stop stop-color="#12191e"/><stop offset=".55" stop-color="#53616c"/><stop offset="1" stop-color="#181e25"/></linearGradient><radialGradient id="haze"><stop stop-color="#cfdbde" stop-opacity=".46"/><stop offset="1" stop-color="#82919d" stop-opacity="0"/></radialGradient><g id="scene"><rect x="-1245" width="2490" height="1400" fill="url(#sky)"/><ellipse cx="-355" cy="407" rx="540" ry="460" fill="url(#haze)"/><ellipse cx="360" cy="590" rx="405" ry="310" fill="url(#haze)"/><path d="M-1245 826H1245V1400H-1245Z" fill="#20262e" opacity=".5"/><image id="hudImage" x="-1245" width="2490" height="1400" preserveAspectRatio="none"/></g><g id="refs"><rect x="-103" y="184" width="206" height="51" rx="4" fill="#101217" opacity=".65"/><text y="222" font-size="30" fill="#ddd" text-anchor="middle">在队列中等待</text><circle cy="700" r="3.5" fill="white" stroke="#222" stroke-width="2"/></g></defs><g id="hudDrawing"></g></svg></div>
+  <div id="hudPosition" hidden>
+    <label class="hudTrack">水平中心<input id="hudCX" type="range" min="0" max="999"><output></output></label>
+    <label class="hudTrack">上沿位置<input id="hudTop" type="range" min="0" max="999"><output></output></label>
+    <small id="hudLimit"></small>
+  </div>
+  <div id="hudBar" class="flex">
+   <strong id="hudSelected"></strong><label>颜色<input id="hudColor" type="color"></label>
+   <div class="flex">字号<button id="hudMinus" aria-label="减小字号">−</button><input id="hudFont" aria-label="字号" type="number" min="16" max="72"><button id="hudPlus" aria-label="增大字号">＋</button></div>
+   <button id="hudVisible"></button><button id="hudShow">显示全部</button>
+  </div>
+  <p id="hudWarning"></p>
+  <div id="hudViews" class="flex" hidden>
+   <button data-mode="edit">返回编辑</button><button data-mode="compare">前后对比</button><button data-mode="scene">完整画面</button>
+
+   <button id="hudPhoto">背景图</button><input hidden id="hudFile" type="file" accept="image/png,image/jpeg,image/webp"><button id="hudFull">全屏预览</button>
+  </div>
+  <div id="hudExtra" hidden>
+   <section class="hudCard"><h3>显示内容</h3><div id="hudCells"></div><p>点击行名或列名整组显隐。点色块选中单项。</p></section>
+   <section class="hudCard"><h3 id="hudDetail"></h3>
+    <div class="flex"><label>横坐标<input id="hudX" min="0" type="number"></label><label>纵坐标<input id="hudY" min="0" type="number"></label><label><input id="hudBold" type="checkbox">加粗</label></div>
+    <div class="flex"><button id="hudCenter">水平居中</button><button id="hudRowColor">整行同色</button><button id="hudRestore">重置此项</button></div>
+    <div class="flex"><label>列距<input type="number" min="0" max="48" id="hudGapX"></label><label>行距<input type="number" min="0" max="24" id="hudGapY"></label><button id="hudAuto">自动排列</button></div>
+    <label><input type="checkbox" checked id="hudSnap">拖动时吸附对齐</label><p>调整行列距会自动重排。方向键微调，按住 Shift 加速。</p>
+   </section>
+   <section class="hudCard"><div class="spread"><h3>面板外观</h3><label>底色<input type="color" id="hudBackground"></label></div>
+    <label class="hudTrack">不透明度<input id="hudAlpha" type="range" min="0" max="100"><output></output></label>
+    <label><input type="checkbox" id="hudFollow">霰弹伤害跟随末行</label>
+    <button id="hudRead">重新读取</button>
+   </section>
+  </div>
+ </div>
+ <div class="spread hudFoot">
+  <label class="hudTrack">整体尺寸<input id="hudRange" type="range" min="30" max="100"><output></output></label>
+  <div class="flex"><button id="hudMore" aria-expanded="false" aria-controls="hudExtra">更多设置</button><button id="hudPreview">预览</button></div>
+  <div class="flex"><span id="hudStatus" role="status"></span><button id="hudSave" disabled>应用到游戏</button></div>
+ </div>
+</dialog>
+<script>
+(()=>{
+const [defaults,widths]=<!--HUD-->;
+const get=id=>document.getElementById('hud'+id),dlg=get(''),stage=get('Stage'),svg=stage.querySelector('svg'),drawing=get('Drawing');
+const online=location.protocol==='http:'&&location.hostname==='127.0.0.1',clone=structuredClone;
+const names=['上局编号','命中率标题','命中标题','开火标题','合计 / 单枪名','合计命中率','合计命中','合计开火'];
+for(let r=1;r<=3;r++)for(const c of ['枪名','命中率','命中','开火'])names.push('武器 '+r+' · '+c);
+names.push('霰弹伤害标题','霰弹伤害值');
+const mixed=()=>['mixed','threeMixed'].includes(get('Sample').value);
+const triple=()=>['three','threeMixed'].includes(get('Sample').value);
+const inSample=i=>i<=16||(i<=20?triple():mixed());
+function sampleTexts(){
+ const head=['上局  #2','命中率','命中','开火','普通枪合计'];
+ const first=['R-99','29.2%','7','24'],second=['Volt','50.0%','7','14'];
+ const shell=['Mastiff','2.1%','--','5'];
+ const total=triple()&&!mixed()?['37.5%','18','48']:mixed()&&!triple()?['29.2%','7','24']:['36.8%','14','38'];
+ return [...head,...total,...first,...(mixed()&&!triple()?shell:second),
+         ...(mixed()?shell:['Flatline','40.0%','4','10']),'霰弹伤害','2.1%'];
+}
+const fresh=()=>({size:60,layout:clone(defaults)});
+let draft=fresh(),saved=null,mode='edit',selected=6,drag=null,busy=false,photo='',previousMode='edit',before=false;
+const undo=[],cell=()=>draft.layout[selected],board=()=>draft.layout[0],msg=s=>get('Status').textContent=s;
+const color=(a,k)=>'#'+a.slice(k,k+3).map(v=>v.toString(16).padStart(2,'0')).join('');
+const rgb=s=>s.slice(1).match(/../g).map(x=>parseInt(x,16));
+const clamp=(n,max,min=0)=>Math.min(max,Math.max(min,Math.round(n)));
+const box=(i,a)=>[Math.ceil(widths[i-1]*a[3]/10),a[3]];
+function bound(i,a){
+ const [w,h]=box(i,a);
+ a[1]=clamp(a[1],760-w);a[2]=clamp(a[2],320-h);
+}
+function remember(){
+ if(undo.length>=60)undo.shift();
+ undo.push(clone(draft));
+}
+function changed(){
+ before=false;draw();
+ if(saved)msg(dirty()?'尚未保存 · 应用后重启游戏生效':'与已保存设置一致');
+}
+function dirty(){return JSON.stringify(draft)!==JSON.stringify(saved)}
+function edit(fn){if(busy)return;remember();fn();changed()}
+function grid(){
+ let html='<span>行 / 列</span>'+['名称','命中率','命中','开火'].map((x,i)=>'<button data-col="'+i+'">'+x+'</button>').join('');
+ ['表头','合计','武器 1','武器 2','武器 3','霰弹伤害'].forEach((r,j)=>{
+  if(!inSample(j*4+1))return;
+  html+='<button data-row="'+j+'">'+r+'</button>';
+  for(let i=j*4+1;i<=Math.min(j*4+4,22);i++){
+   const a=draft.layout[i];
+   html+='<button data-cell="'+i+'" class="'+(i===selected?'sel ':'')+(a[0]?'':'off')+'" title="'+names[i-1]+'"><b style="background:'+color(a,5)+'"></b>'+(a[0]?'显':'隐')+'</button>';
+  }
+ });
+ get('Cells').innerHTML=html;
+}
+function items(config,editing){
+ const list=[],texts=sampleTexts();
+ let bottom=0,damageY=0;
+ const b=config.layout[0];
+ config.layout.slice(1).forEach((a,j)=>{
+  if(j===20)damageY=bottom+b[7];
+  if(!a[0]||!inSample(j+1))return;
+  const y=j>=20&&b[8]?Math.min(a[2],damageY):a[2];
+  const [w,h]=box(j+1,a);
+  list.push({i:j+1,x:a[1],y,w,h,a,text:texts[j]});
+  bottom=Math.max(bottom,y+h);
+ });
+ return {list,height:Math.min(320,bottom+12)};
+}
+function textWidth(text,font,w){
+ return Math.min(w,Array.from(text).reduce((s,c)=>s+(/[一-龥]/.test(c)?1:.57),0)*font);
+}
+function panel(config,editing){
+ const {list,height}=items(config,editing),b=config.layout[0];
+ let html=list.length||editing?'<rect width="760" height="'+height+'" fill="'+color(b,3)+'" opacity="'+b[2]/100+'"/>':'';
+ const ordered=list.sort((a,b)=>Number(a.i===selected)-Number(b.i===selected));
+ const collisions=[];
+ for(const {i,x,y,w,h,a,text} of ordered){
+  const active=editing&&i===selected;
+  const font=h*.84;
+  const chinese=/[一-龥]/.test(text);
+  const width=textWidth(text,font,w);
+  if(editing&&i===selected&&list.some(t=>t.i!==i&&x<t.x+t.w&&x+width>t.x&&y<t.y+t.h&&y+h>t.y))collisions.push(i);
+  html+='<g '+(editing?'data-slot="'+i+'"':'')+' transform="translate('+x+' '+y+')"><rect width="'+width+'" height="'+h+'" rx="3" fill="'+(active?'#7af0cd':'transparent')+'" fill-opacity="'+(active?.13:0)+'" stroke="'+(active?'#7af0cd':'none')+'"/>'+
+    '<text y="'+h*.81+'" font-size="'+font+'" font-family="'+(chinese?'Microsoft YaHei':'Consolas')+'" font-weight="'+(a[4]?700:400)+'" fill="'+color(a,5)+'" textLength="'+width+'" lengthAdjust="spacingAndGlyphs">'+text+'</text></g>';
+ }
+ if(editing)get('Warning').textContent=collisions.length?'选中项靠近其他文字，请检查长枪名或较大数字是否重叠。':'';
+ return html;
+}
+// Use one fixed screen for positioning, comparison and full-screen previews.
+function placement(config){
+ const b=config.layout[0],sx=.01073684*config.size,sy=sx*1.027;
+ const w=760*sx,h=items(config,false).height*sy;
+ const x=Math.max(-1245,Math.min(1245-w,2.49*b[0]-1245-w/2));
+ const top=1.4*b[1],y=Math.min(1400-h,top);
+ return {sx,sy,w,h,x,y,limited:top-y>.01};
+}
+function scene(config,editing=false){
+ const {sx,sy,x,y}=placement(config);
+ const guides=editing?'<path id="hudGuides" stroke="#7af0cd" stroke-dasharray="4 3" fill="none"/>':'';
+ return '<use href="#scene"/><use href="#refs"/><g '+(editing?'id="hudBoard"':'')+' transform="translate('+x+' '+y+') scale('+sx+' '+sy+')">'+panel(config,editing)+guides+'</g>';
+}
+function draw(){
+ const b=board(),a=cell(),old=saved||fresh(),positioning=!get('Extra').hidden;
+ let view,html;
+ get('Warning').textContent='';
+ const pos=placement(draft);
+ get('Position').hidden=!positioning;
+ get('Limit').textContent=pos.limited?'已贴底 · 实际上沿约 '+(pos.y/14).toFixed(1)+'%':'';
+ if(mode==='edit'&&!positioning){
+  // Keep the enlarged editing surface while preserving relative screen travel.
+  view='0 0 1080 420';
+  const zoom=draft.size*.011;
+  const x=(pos.x+1245)/(2490-pos.w)*(1080-760*zoom);
+  const y=pos.y/(1400-pos.h)*(420-items(draft,true).height*zoom);
+  html='<use href="#hudArena"/><rect x="472" y="10" width="136" height="30" rx="4" fill="#0c131b" opacity=".68"/><text x="540" y="31" text-anchor="middle" fill="#dfebef" font-size="17">在队列中等待</text>'+
+    '<g id="hudBoard" transform="translate('+x+' '+y+') scale('+zoom+')">'+panel(draft,true)+'<path id="hudGuides" stroke="#7af0cd" stroke-dasharray="4 3" fill="none"/></g>'+
+    '<circle cx="540" cy="406" r="3" stroke="#1f2e3b" fill="white"/>';
+ }else if(mode==='compare'){
+  view='0 0 1820 580';html=[old,draft].map((c,i)=>{
+   const x=20+i*900;
+   return '<text x="'+x+'" y="48" fill="'+(i?'#7af0cd':'#eef2fa')+'" font-size="28">'+(i?'预览':saved?'已保存':'默认')+' · '+c.size+'% · 上沿 '+c.layout[0][1]/10+'%</text><svg x="'+x+'" y="70" width="880" height="495" viewBox="-1245 0 2490 1400">'+scene(c)+'</svg>';
+  }).join('');
+ }else{
+  view='-1245 0 2490 1400';html=scene(before?old:draft,mode==='edit');
+  if(positioning&&!before&&!document.fullscreenElement){
+   html+='<path d="M-1245 '+pos.y+'H1245" stroke="#7af0cd" stroke-width="3" stroke-dasharray="15 12" pointer-events="none"/>';
+  }
+ }
+ svg.setAttribute('viewBox',view);drawing.innerHTML=html;
+ dlg.querySelectorAll('[data-mode]').forEach(el=>el.classList.toggle('on',el.dataset.mode===mode));
+ get('Sample').disabled=busy;
+ get('Follow').closest('label').hidden=!mixed();
+ get('Hint').textContent=mode==='edit'&&positioning?'拖动位置滑块，虚线标示面板上沿。收起设置可放大编辑。':mode==='edit'?'拖动文字调整位置。混搭时霰弹枪按伤害计算，命中数显示 --。纯霰弹局末行显示理论满伤。':mode==='scene'?'按住空格查看已保存布局。实际字体与预览略有差异。':'左侧为原布局，右侧为本次调整。';
+ get('Bar').hidden=mode!=='edit';
+ get('Views').hidden=mode==='edit';
+ get('Preview').textContent=mode==='edit'?'预览':'返回编辑';
+ get('Selected').textContent=a[0]?sampleTexts()[selected-1]:names[selected-1]+' · 已隐藏';
+ get('Selected').title=get('Detail').textContent=names[selected-1];
+ get('Visible').textContent=a[0]?'隐藏此项':'重新显示';
+ get('Show').disabled=draft.layout.slice(1).filter((_,i)=>inSample(i+1)).every(t=>t[0]);
+ get('Minus').disabled=a[3]<=16;get('Plus').disabled=a[3]>=72;
+ get('Range').disabled=busy;
+ get('Bold').checked=!!a[4];get('Follow').checked=!!b[8];
+ const [w,h]=box(selected,a);
+ get('X').max=760-w;get('Y').max=320-h;
+ for(const [id,v] of Object.entries({Range:draft.size,CX:b[0],Top:b[1],Alpha:b[2],Background:color(b,3),GapX:b[6],GapY:b[7],X:a[1],Y:a[2],Color:color(a,5),Font:h})){
+  const el=get(id);el.value=v;
+  if(el.type==='range')el.nextElementSibling.textContent=id==='Font'?v:(id==='CX'||id==='Top'?v/10:v)+'%';
+ }
+ grid();
+ const empty=!draft.layout.slice(1,17).some(t=>t[0]);
+ if(empty)get('Warning').textContent='请至少保留一个双普通枪也能显示的项目。';
+ get('Save').disabled=busy||!saved||empty||!dirty();
+ get('Read').disabled=busy||!online;get('Undo').disabled=busy||!undo.length;
+ dlg.querySelector('.hudGrid').inert=busy;
+}
+function arrange(){
+ const b=board(),list=draft.layout.slice(1),width=[0,0,0,0],height=[0,0,0,0,0,0];
+ list.forEach((a,i)=>{if(a[0]){
+  width[i%4]=Math.max(width[i%4],box(i+1,a)[0]);
+  height[Math.floor(i/4)]=Math.max(height[Math.floor(i/4)],a[3]);
+ }});
+ const total=arr=>arr.reduce((x,y)=>x+y,0);
+ const fit=(arr,max,gap)=>Math.min(1,(max-gap*Math.max(0,arr.filter(Boolean).length-1))/Math.max(1,total(arr)));
+ const scale=Math.min(fit(width,724,b[6]),fit(height,296,b[7]));
+ if(scale<1){
+  const reducible=list.some(t=>t[0]&&t[3]>16);
+  if(reducible){list.forEach(t=>{if(t[0])t[3]=Math.max(16,Math.floor(t[3]*scale))});arrange();return}
+ }
+ function offsets(arr,gap,base){
+  let pos=base;return arr.map(d=>{const x=pos;if(d)pos+=d+gap;return x});
+ }
+ const xs=offsets(width,b[6],Math.floor((760-total(width)-b[6]*(width.filter(Boolean).length-1))/2)),ys=offsets(height,b[7],12);
+ list.forEach((a,i)=>{
+  if(!a[0])return;
+  const r=Math.floor(i/4);a[1]=xs[i%4];a[2]=ys[r]+Math.floor((height[r]-a[3])/2);bound(i+1,a);
+ });
+ b[8]=1;
+}
+function detachDamage(){
+ if(selected<21||!board()[8])return;
+ for(const t of items(draft,true).list)if(t.i>=21)t.a[2]=t.y;
+ board()[8]=0;
+}
+function move(x,y,snap){
+ detachDamage();
+ const a=cell(),[w,h]=box(selected,a);
+ let guides='';
+ if(snap&&get('Snap').checked){
+  const xs=[0,760-w,Math.round((760-textWidth(sampleTexts()[selected-1],h*.84,w))/2)],ys=[0,320-h,Math.round((320-h)/2)];
+  for(const t of items(draft,true).list)if(t.i!==selected){xs.push(t.x);ys.push(t.y)}
+  const near=(arr,n)=>arr.find(p=>Math.abs(p-n)<5);
+  const sx=near(xs,x),sy=near(ys,y);
+  if(sx!==undefined){x=sx;guides+='M'+x+' 0v320'}
+  if(sy!==undefined){y=sy;guides+='M0 '+y+'h760'}
+ }
+ a[1]=x;a[2]=y;bound(selected,a);
+ changed();if(get('Guides'))get('Guides').setAttribute('d',guides);
+}
+const point=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(get('Board').getScreenCTM().inverse());
+svg.onpointerdown=e=>{
+ const hit=e.target.closest('[data-slot]');if(!hit||busy||drag||e.button!==0)return;
+ e.preventDefault();selected=+hit.dataset.slot;const p=point(e);
+ const drawnY=items(draft,true).list.find(t=>t.i===selected).y;
+ drag={id:e.pointerId,x:p.x-cell()[1],y:p.y-drawnY,drawnY};svg.setPointerCapture(e.pointerId);
+ stage.focus({preventScroll:true});draw();
+};
+svg.onpointermove=e=>{if(!drag||e.pointerId!==drag.id)return;const p=point(e);
+ if(!drag.moved){
+  if(Math.hypot(p.x-drag.x-cell()[1],p.y-drag.y-drag.drawnY)<2)return;
+  remember();drag.moved=true;
+ }
+ move(p.x-drag.x,p.y-drag.y,true)};
+svg.onlostpointercapture=()=>{drag=null;draw()};
+stage.tabIndex=-1;
+get('Cells').onclick=e=>{
+ const btn=e.target.closest('button');if(!btn)return;
+ const d=btn.dataset;
+ if(d.cell){selected=+d.cell;mode='edit';stage.focus({preventScroll:true});draw();return}
+ edit(()=>{
+  const group=draft.layout.slice(1).filter((_,i)=>inSample(i+1)&&(d.row!==undefined?Math.floor(i/4)===+d.row:i%4===+d.col));
+  const v=group.every(t=>t[0])?0:1;group.forEach(t=>t[0]=v);
+ });
+};
+for(const [id,key] of Object.entries({Range:-1,CX:0,Top:1,Alpha:2})){
+ const el=get(id);el.oninput=()=>edit(()=>{
+  if(key===-1)draft.size=+el.value;
+  else board()[key]=+el.value;
+ });
+}
+for(const [id,k] of Object.entries({GapX:6,GapY:7,X:1,Y:2})){
+ const el=get(id);el.onchange=()=>edit(()=>{
+  const n=clamp(+el.value,+el.max);
+  if(k>=6){board()[k]=n;arrange()}
+  else{detachDamage();cell()[k]=n;bound(selected,cell())}
+ });
+}
+get('Background').oninput=e=>edit(()=>board().splice(3,3,...rgb(e.target.value)));
+get('Color').oninput=e=>edit(()=>cell().splice(5,3,...rgb(e.target.value)));
+get('Follow').onchange=e=>edit(()=>board()[8]=+e.target.checked);
+function fontSize(n){edit(()=>{cell()[3]=clamp(n,72,16);bound(selected,cell())})}
+get('Font').onchange=e=>fontSize(+e.target.value);
+get('Minus').onclick=()=>fontSize(cell()[3]-2);
+get('Plus').onclick=()=>fontSize(cell()[3]+2);
+get('Visible').onclick=()=>edit(()=>cell()[0]^=1);
+get('Show').onclick=()=>edit(()=>draft.layout.slice(1).filter((_,i)=>inSample(i+1)).forEach(t=>t[0]=1));
+get('Preview').onclick=()=>{mode=mode==='edit'?'scene':'edit';before=false;draw()};
+get('More').onclick=()=>{
+ const box=get('Extra');
+ box.hidden=!box.hidden;get('More').setAttribute('aria-expanded',String(!box.hidden));
+ get('More').textContent=box.hidden?'更多设置':'收起设置';
+ draw();
+ if(!box.hidden)dlg.scrollTop+=stage.getBoundingClientRect().top-dlg.getBoundingClientRect().top-8;
+ else dlg.scrollTop=0;
+};
+get('Bold').onchange=e=>edit(()=>cell()[4]=+e.target.checked);
+get('Center').onclick=()=>edit(()=>{const a=cell();a[1]=Math.round((760-textWidth(sampleTexts()[selected-1],a[3]*.84,box(selected,a)[0]))/2);bound(selected,a)});
+get('RowColor').onclick=()=>edit(()=>{
+ const row=Math.floor((selected-1)/4);
+ draft.layout.slice(1).forEach((t,i)=>{if(Math.floor(i/4)===row)t.splice(5,3,...cell().slice(5))});
+});
+get('Restore').onclick=()=>edit(()=>draft.layout[selected]=clone(defaults[selected]));
+get('Auto').onclick=()=>edit(arrange);
+get('Reset').onclick=()=>edit(()=>draft=fresh());
+get('Undo').onclick=()=>{if(undo.length){draft=undo.pop();changed()}};
+get('Sample').onchange=()=>{
+ if(!inSample(selected))selected=6;
+ draw();
+};
+dlg.querySelectorAll('[data-mode]').forEach(el=>el.onclick=()=>{mode=el.dataset.mode;before=false;draw()});
+get('Photo').onclick=()=>get('File').click();
+get('File').onchange=e=>{
+ const file=e.target.files[0];if(!file)return;
+ if(photo)URL.revokeObjectURL(photo);
+ photo=URL.createObjectURL(file);get('Image').setAttribute('href',photo);mode='scene';draw();
+};
+get('Full').onclick=async()=>{
+ previousMode=mode;mode='scene';draw();
+ try{await stage.requestFullscreen();draw()}catch{msg('浏览器未允许全屏，可使用完整画面预览。')}
+};
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&dlg.open){mode=previousMode;before=false;draw()}});
+document.addEventListener('keydown',e=>{
+ if(!dlg.open||busy)return;
+ if(e.code==='Space'&&mode==='scene'){e.preventDefault();before=true;draw();return}
+ if(e.target.matches('input,select'))return;
+ if(e.ctrlKey&&e.code==='KeyZ'){e.preventDefault();get('Undo').click();return}
+ if(mode!=='edit'||!e.key.startsWith('Arrow'))return;
+ e.preventDefault();const step=e.shiftKey?10:1;
+ remember();detachDamage();move(cell()[1]+step*((e.key==='ArrowRight')-(e.key==='ArrowLeft')),cell()[2]+step*((e.key==='ArrowDown')-(e.key==='ArrowUp')),false);
+});
+document.addEventListener('keyup',e=>{if(e.code==='Space'&&before){before=false;draw()}});
+async function sync(write){
+ if(busy)return;
+ if(!online){msg('只读预览 · 请双击「查看战绩.cmd」后再应用。');draw();return}
+ busy=true;draw();msg(write?'正在写入…':'正在读取…');
+ try{
+  const res=await fetch('layout',{signal:AbortSignal.timeout(6000),...(write?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...draft,previous:saved})}:{})});
+  const data=await res.json();
+  if(!res.ok){saved=null;msg(data.error||'读取失败，请重新打开战绩页。');return}
+  if(!Array.isArray(data.layout)||data.layout.length!==23)throw Error();
+  saved=data;draft=clone(saved);undo.length=0;
+  msg(write?'已保存 · 重启游戏后生效':'重启游戏后生效');
+ }catch{saved=null;msg('未能确认设置，请重新运行「查看战绩.cmd」并读取。')}
+ finally{busy=false;draw()}
+}
+get('Open').onclick=()=>{mode='edit';before=false;if(!get('Extra').hidden)get('More').click();dlg.showModal();dlg.scrollTop=0;sync(false)};
+get('Close').onclick=()=>dlg.close();
+get('Save').onclick=()=>sync(true);
+get('Read').onclick=()=>sync(false);
+})();
 </script></body></html>

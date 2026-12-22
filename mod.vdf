@@ -3,7 +3,7 @@
 	"name" "R5R Mod: HitAccuracy"
 	"id" "HitAccuracy"
 	"description" "Client-side per-weapon hit rate: hits / shots, round + match summary."
-	"version" "0.5.6"
+	"version" "0.5.16"
 	"author" "me"
 
 	"ConVars"
@@ -53,6 +53,80 @@
 				"default" "1"
 				"min" "0"
 				"max" "2"
+			}
+		}
+		"hap_hud_scale"
+		{
+			"helpText" "Round panel size in percent of the 0.5.8 layout"
+			"flags" "RELEASE"
+			"Values"
+			{
+				"default" "60"
+				"min" "30"
+				"max" "100"
+			}
+		}
+		"hap_ui_board"
+		{
+			"helpText" "HitAccuracy HUD layout - edit in report"
+			"flags" "RELEASE"
+			"Values"
+			{
+				"default" "H50017308600100300722111"
+			}
+		}
+		"hap_ui_head"
+		{
+			"helpText" "HitAccuracy HUD layout - edit in report"
+			"flags" "RELEASE"
+			"Values"
+			{
+				"default" "H1024012300204227255129401228025518402615120122800382551531634012280204227255"
+			}
+		}
+		"hap_ui_total"
+		{
+			"helpText" "HitAccuracy HUD layout - edit in report"
+			"flags" "RELEASE"
+			"Values"
+			{
+				"default" "H1024059360204227255129404358025518402615120485000382551531634048500204227255"
+			}
+		}
+		"hap_ui_row1"
+		{
+			"helpText" "HitAccuracy HUD layout - edit in report"
+			"flags" "RELEASE"
+			"Values"
+			{
+				"default" "H1024112340031194255129411236003119425515121123600311942551634112360031194255"
+			}
+		}
+		"hap_ui_row2"
+		{
+			"helpText" "HitAccuracy HUD layout - edit in report"
+			"flags" "RELEASE"
+			"Values"
+			{
+				"default" "H1024159340255115041129415936025511504115121593602551150411634159360255115041"
+			}
+		}
+		"hap_ui_row3"
+		{
+			"helpText" "HitAccuracy HUD layout - edit in report"
+			"flags" "RELEASE"
+			"Values"
+			{
+				"default" "H1024206340199128255129420636019912825515122063601991282551634206360199128255"
+			}
+		}
+		"hap_ui_damage"
+		{
+			"helpText" "HitAccuracy HUD layout - edit in report"
+			"flags" "RELEASE"
+			"Values"
+			{
+				"default" "H10242533002042272551294253300204227255"
 			}
 		}
 		"hap_popup_time"

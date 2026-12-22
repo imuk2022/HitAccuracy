@@ -5,10 +5,15 @@ import json
 import re
 import sys
 import webbrowser
+import secrets
+import time
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
 LOGS = ROOT.parent.parent / "platform" / "logs"
-REPORT = ROOT / "战绩.html"
+ENGLISH = "--en" in sys.argv
+REPORT = ROOT / ("Stats.html" if ENGLISH else "战绩.html")
 CACHE = ROOT / "history.json"
 BACKUP = ROOT / "history.backup.json"
 LABELS = ROOT / "server_labels.json"
@@ -20,7 +25,7 @@ JOIN = re.compile(r"Connecting to server: .*?Server Name: (.*?) \| Map: (.*?) \|
 LEVEL = re.compile(r"UICodeCallback_FullyConnected: ([^,]+)")
 OLD_ROUND = re.compile(r"\[HA\] ROUND (\d+)\s+HIT ")
 OLD_HEAD = re.compile(r"(?:\[HA\] )?\d+ / \d+ (single shot hits|shots hit)|DMG .*shell damage")
-CACHE_VERSION = 9
+CACHE_VERSION = 10
 SHELL_NAMES = {"mastiff", "shotgun", "energy_shotgun"}
 
 
@@ -31,6 +36,10 @@ def valid_part(part):
     if match[2]:
         return bool(match[5] and int(match[5]))
     return not match[5] and int(match[3]) <= int(match[4])
+
+
+def local(zh, en):
+    return en if ENGLISH else zh
 
 
 class LogReader:
@@ -56,6 +65,7 @@ class LogReader:
         self.opening = ""
         self.training = {}
         self.shells = {}
+        self.shell_sources = {}
         self.shell_events = set()
         self.lg_states = set()
         self.outcome = None
@@ -125,6 +135,8 @@ class LogReader:
             row["waitingLG"] = True
         if self.shells:
             row["shells"] = self.shells
+        if self.shell_sources:
+            row["shellSources"] = self.shell_sources
         if self.shell_events:
             row["shellEvents"] = sorted(self.shell_events)
         if self.training:
@@ -142,6 +154,7 @@ class LogReader:
             self.outcome = None
             self.quality = None
             self.shells = {}
+            self.shell_sources = {}
             if match := re.fullmatch(r"\[HA2\] TRAIN (-1|\d{1,9}) (-1|0|1) ([\w.-]+)", line):
                 self.training = dict(first=int(match[1]), clip=int(match[2]), opening=match[3], mags=[])
         elif line.startswith("[HA2] OUTCOME "):
@@ -157,7 +170,9 @@ class LogReader:
             if match := re.fullmatch(r"\[HA2\] AUDIT ([\w.-]+) (\d{1,6}) (\d{1,6})", line):
                 self.outcome[2].append([match[1], int(match[2]), int(match[3])])
         elif line.startswith("[HA2] SHELL "):
-            if match := re.fullmatch(r"\[HA2\] SHELL ([\w.-]+) (\d{1,6}) (\d{1,6})(?: (EVENT|HP))?", line):
+            if match := re.fullmatch(r"\[HA2\] SHELL ([\w.-]+) (EVENT|HP)", line):
+                self.shell_sources[match[1]] = match[2]
+            elif match := re.fullmatch(r"\[HA2\] SHELL ([\w.-]+) (\d{1,6}) (\d{1,6})(?: (EVENT|HP))?", line):
                 if int(match[2]) <= int(match[3]):
                     self.shells[match[1]] = [int(match[2]), int(match[3]), match[4] or "HP"]
         elif line.startswith("[HA2] MAG ") and self.training:
@@ -253,7 +268,8 @@ class LogReader:
 
 def write_atomic(path, content):
     # Close the temporary handle before replacing an existing file on Windows.
-    handle = NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False)
+    mode = "wb" if isinstance(content, bytes) else "w"
+    handle = NamedTemporaryFile(mode, encoding=None if mode == "wb" else "utf-8", dir=path.parent, delete=False)
     tmp = Path(handle.name)
     try:
         with handle:
@@ -282,6 +298,9 @@ def valid_cache(entries):
                         return False
                     if not isinstance(row.get("shells", {}), dict):
                         return False
+                    sources = row.get("shellSources", {})
+                    if not isinstance(sources, dict) or any(s not in ("HP", "EVENT") for s in sources.values()):
+                        return False
                     if not all(isinstance(m, list) and len(m) >= 4 and isinstance(m[0], str)
                                and all(type(x) is int for x in m[1:]) for m in row.get("mags", [])):
                         return False
@@ -301,11 +320,11 @@ def load_cache():
             entries = json.loads(path.read_text("utf-8"))
             if valid_cache(entries):
                 return entries, path == CACHE
-            print(f"{path.name} 的战绩结构不完整，尝试恢复记录。")
+            print(local(f"{path.name} 的战绩结构不完整，尝试恢复记录。", f"Invalid history in {path.name}. Attempting recovery."))
         except (OSError, ValueError) as error:
-            print(f"无法读取 {path.name}，尝试恢复记录。{error}")
+            print(local(f"无法读取 {path.name}，尝试恢复记录。{error}", f"Cannot read {path.name}. Attempting recovery. {error}"))
     if CACHE.exists() or BACKUP.exists():
-        raise SystemExit("战绩缓存和备份均无法读取，已保留原文件。")
+        raise SystemExit(local("战绩缓存和备份均无法读取，已保留原文件。", "History and backup unreadable. Both files preserved."))
     return {}, False
 
 
@@ -316,7 +335,7 @@ def count_rounds(games):
 def collect():
     cache, original_ok = load_cache()
     if not LOGS.is_dir() and not cache:
-        raise SystemExit(f"找不到日志目录 {LOGS}")
+        raise SystemExit(local(f"找不到日志目录 {LOGS}", f"Log directory missing: {LOGS}"))
     changed = not original_ok
     for path in LOGS.glob("*/script.log"):
         key = path.parent.name
@@ -336,7 +355,7 @@ def collect():
             continue
         # Logs are append-only within a session. A partial read must not erase saved rounds.
         if count_rounds(games) < count_rounds(old.get("games", [])):
-            print(f"{key} 的日志不完整，保留已存战绩。")
+            print(local(f"{key} 的日志不完整，保留已存战绩。", f"Incomplete log for {key}. Saved results retained."))
             continue
         cache[key] = dict(version=version, games=games)
         changed = True
@@ -353,22 +372,22 @@ def apply_server_labels(games, edit=False):
     try:
         labels = json.loads(LABELS.read_text("utf-8")) if LABELS.exists() else {}
         if not isinstance(labels, dict) or not all(isinstance(x, str) for x in labels.values()):
-            raise ValueError("标注文件格式错误")
+            raise ValueError(local("标注文件格式错误", "Invalid server labels"))
     except (OSError, ValueError) as exc:
         if edit:
-            raise SystemExit(f"无法读取标注，原文件保留。{exc}") from exc
-        print(f"本次暂不应用服务器标注，原文件保留。{exc}")
+            raise SystemExit(local(f"无法读取标注，原文件保留。{exc}", f"Cannot read labels. Original retained. {exc}")) from exc
+        print(local(f"本次暂不应用服务器标注，原文件保留。{exc}", f"Skipping server labels. Original retained. {exc}"))
         labels = {}
     selectable = [g for g in games if g["server"] == "未知"]
     if edit and selectable:
         for index, game in enumerate(selectable, 1):
             stamp = game["rounds"][0]["time"]
-            print(index, stamp, game["map"], len(game["rounds"]), "小局", labels.get(stamp, "未知"))
-        selection = input("输入要标注的场次编号，多个用空格分隔，直接回车取消：").split()
+            print(index, stamp, game["map"], len(game["rounds"]), local("小局", "rounds"), labels.get(stamp, local("未知", "Unknown")))
+        selection = input(local("输入要标注的场次编号，多个用空格分隔，直接回车取消：", "Enter match numbers separated by spaces, or press Enter to cancel: ")).split()
         if selection:
             if not all(i.isdecimal() and 1 <= int(i) <= len(selectable) for i in selection):
-                raise SystemExit("场次编号无效，没有修改。")
-            name = input("输入服务器名，输入 - 清除标注：").strip()
+                raise SystemExit(local("场次编号无效，没有修改。", "Invalid match number. Nothing changed."))
+            name = input(local("输入服务器名，输入 - 清除标注：", "Server name or - to clear: ")).strip()
             if name:
                 for i in selection:
                     stamp = selectable[int(i) - 1]["rounds"][0]["time"]
@@ -405,7 +424,7 @@ def magazine_bins(mag):
 
 
 def repeated_starts(mags):
-    """同枪、同容量、同起点连续四个短段，无法可靠还原本局该枪的弹匣位置。"""
+    # Repeated short segments make magazine positions unreliable.
     suspect = set()
     previous = None
     run = 0
@@ -434,11 +453,21 @@ def dashboard_data(games):
                 count = int(n) if damage and n else 0
                 entry = [name, int(a), int(b), count]
                 if count:
-                    hits, fired, *source = row.get("shells", {}).get(name, (None, None))
-                    if fired == count:
-                        entry.extend([hits, False, source[0] if source else "HP"])
-                    elif count == 1 and name in row.get("shellEvents", []):
-                        entry.extend([1, True])
+                    # Old hit counts only identify missed damage samples. Never export them.
+                    source = row.get("shellSources", {}).get(name)
+                    missing = bool(re.search(r"\bDMG\s+--", part))
+                    if source is None:
+                        hits, fired, *old_source = row.get("shells", {}).get(name, (None, None))
+                        if fired == count:
+                            source = old_source[0] if old_source else "HP"
+                            missing |= bool(hits and not entry[1])
+                        elif count == 1 and name in row.get("shellEvents", []):
+                            missing |= not entry[1]
+                    if missing:
+                        entry[1] = None
+                    entry.append(source or "HP")
+                elif name in SHELL_NAMES:
+                    entry[1] = None  # Count-only legacy data has no damage measurement.
                 weapons.append(entry)
             raw = row.get("mags", [])
             suspect = repeated_starts(raw) if len(raw) >= 4 else set()
@@ -463,10 +492,215 @@ def visible_games(games):
     return result
 
 
+def english_template(template):
+    labels = json.loads((ROOT / "en.json").read_text("utf-8"))
+    # Match longer phrases first. Never run substitutions on player data.
+    pattern = "|".join(map(re.escape, sorted(labels, key=len, reverse=True)))
+    return re.sub(pattern, lambda m: labels[m[0]], template)
+
+
 def render(games):
     template = (ROOT / "report_template.html").read_text("utf-8")
-    bundle = json.dumps(dashboard_data(games), ensure_ascii=False, separators=(",", ":"))
+    if ENGLISH:
+        template = english_template(template)
+    template = template.replace("<!--HUD-->", json.dumps([default_layout(), HUD_WIDTHS]))
+    data = dashboard_data(games)
+    if ENGLISH:
+        for game in data:
+            for i in (0, 1):
+                if game[i] == "未知":
+                    game[i] = "Unknown"
+            if game[0].endswith("（手动标注）"):
+                game[0] = game[0].removesuffix("（手动标注）") + " (manual)"
+    bundle = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     write_atomic(REPORT, template.replace("<!--DATA-->", bundle.replace("<", r"\u003c")))
+
+
+HUD_FIELD = re.compile(rb'"hap_hud_scale"\s*\{[^{}]*"Values"\s*\{\s*"default"\s*"([0-9]{2,3})"')
+
+
+def hud_value(raw):
+    match = HUD_FIELD.search(raw)
+    if (raw.count(b'"hap_hud_scale"') != 1 or not match or
+            not 30 <= int(match[1]) <= 100 or b'"id" "HitAccuracy"' not in raw):
+        raise ValueError(local("插件清单不兼容，请检查版本。", "Incompatible mod manifest. Check the version."))
+    return match
+
+
+# Fixed decimal widths. The engine reads one string per visual row.
+BOARD_SPEC = [(3, 0, 999), (3, 0, 999), (3, 0, 100), *[(3, 0, 255)] * 3,
+              (2, 0, 48), (2, 0, 24), (1, 0, 1)]
+CELL_SPEC = [(1, 0, 1), (3, 0, 759), (3, 0, 319), (2, 16, 72),
+             (1, 0, 1), *[(3, 0, 255)] * 3]
+HUD_KEYS = ("board", "head", "total", "row1", "row2", "row3", "damage")
+HUD_SPECS = [BOARD_SPEC] + [CELL_SPEC * 4] * 5 + [CELL_SPEC * 2]
+HUD_WIDTHS = [55, 46, 31, 31, 67, 40, 25, 25] + [67, 40, 25, 25] * 3 + [59, 40]
+
+
+def default_layout():
+    white = [204, 227, 255]
+    main = [white, [255, 184, 26], [38, 255, 153], white]
+    rows = [(12, [30, 28, 28, 28], main), (43, [36, 58, 50, 50], main),
+            (112, [34, 36, 36, 36], [[31, 194, 255]] * 4),
+            (159, [34, 36, 36, 36], [[255, 115, 41]] * 4),
+            (206, [34, 36, 36, 36], [[199, 128, 255]] * 4),
+            (253, [30, 30], [white, white])]
+    cells = []
+    for i, (y, fonts, colors) in enumerate(rows):
+        for x, font, color in zip([24, 294, 512, 634], fonts, colors):
+            cells.append([1, x, {36: 59, 58: 43, 50: 48}[font] if i == 1 else y,
+                          font, 0, *color])
+    return [[500, 173, 86, 1, 3, 7, 22, 11, 1], *cells]
+
+
+def encode_layout(layout):
+    if (type(layout) is not list or len(layout) != 23 or
+            any(type(item) is not list or len(item) != (8 if i else 9)
+                for i, item in enumerate(layout))):
+        raise ValueError(local("布局结构无效。", "Invalid layout structure."))
+    groups = [layout[0]] + [sum(layout[i:i+4], []) for i in range(1, 23, 4)]
+    result = []
+    for group, spec in zip(groups, HUD_SPECS):
+        parts = []
+        for value, (width, lo, hi) in zip(group, spec):
+            if type(value) is not int or not lo <= value <= hi:
+                raise ValueError(local("布局参数超出范围。", "Layout value out of range."))
+            parts.append(str(value).zfill(width))
+        result.append(("H" + "".join(parts)).encode())
+    for item, factor in zip(layout[1:], HUD_WIDTHS):
+        _, x, y, font = item[:4]
+        if x * 10 + factor * font > 7600 or y + font > 320:
+            raise ValueError(local("文字超出面板边界。", "Text extends beyond the panel."))
+    if not any(item[0] for item in layout[1:17]):
+        raise ValueError(local("请至少保留一个双普通枪也能显示的项目。", "Keep at least one item visible for two regular guns."))
+    return result
+
+
+def layout_fields(raw):
+    fields, layout = [], []
+    for key, spec in zip(HUD_KEYS, HUD_SPECS):
+        name = b'"hap_ui_' + key.encode() + b'"'
+        field = re.search(name + rb'\s*\{[^{}]*"Values"\s*\{\s*"default"\s*"(H[0-9]+)"', raw)
+        if raw.count(name) != 1 or not field or len(field[1]) != 1 + sum(w for w, _, _ in spec):
+            raise ValueError(local("布局清单不兼容。", "Incompatible layout manifest."))
+        fields.append(field)
+        pos, values = 1, []
+        for width, _, _ in spec:
+            values.append(int(field[1][pos:pos+width]))
+            pos += width
+        if key == "board":
+            layout.append(values)
+        else:
+            layout.extend(values[i:i+8] for i in range(0, len(values), 8))
+    encode_layout(layout)
+    return fields, layout
+
+
+def replace_fields(raw, fields, values):
+    for field, value in sorted(zip(fields, values), key=lambda pair: pair[0].start(1), reverse=True):
+        raw = raw[:field.start(1)] + value + raw[field.end(1):]
+    return raw
+
+
+def panel_settings(change=None):
+    path = ROOT / "mod.vdf"
+    if path.is_symlink() or path.resolve().parent != ROOT:
+        raise ValueError(local("插件清单路径异常。", "Unexpected manifest path."))
+    raw = path.read_bytes()
+    scale = hud_value(raw)
+    fields, layout = layout_fields(raw)
+    current = {"size": int(scale[1]), "layout": layout}
+    if change is None:
+        return current
+    if (type(change) is not dict or set(change) != {"size", "layout", "previous"} or
+            type(change["size"]) is not int or not 30 <= change["size"] <= 100):
+        raise ValueError(local("尺寸或布局无效。", "Invalid size or layout."))
+    values = encode_layout(change["layout"])
+    if change["previous"] != current or path.read_bytes() != raw:
+        raise ValueError(local("配置已变化，请重新读取后再应用。", "Settings changed. Reload before applying."))
+    updated = replace_fields(raw, [scale, *fields], [str(change["size"]).encode(), *values])
+    if updated != raw:
+        write_atomic(path, updated)
+    if path.read_bytes() != updated:
+        raise OSError(local("配置回读不一致", "Saved settings did not match."))
+    return {"size": int(hud_value(updated)[1]), "layout": layout_fields(updated)[1]}
+
+
+class ReportHandler(BaseHTTPRequestHandler):
+    timeout = 4
+
+    def log_message(self, *args):
+        pass
+
+    def reply(self, code, data):
+        html = isinstance(data, bytes)
+        body = data if html else json.dumps(data).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "text/html; charset=utf-8" if html else "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data: 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        server = self.server
+        if self.headers.get("Host") != server.host:
+            return self.reply(403, {})
+        if self.command == "GET" and self.path == server.route:
+            server.active = time.monotonic()
+            return self.reply(200, REPORT.read_bytes())
+        if self.path != server.route + "layout":
+            return self.reply(404, {})
+        if self.command == "POST" and (self.headers.get("Origin") != "http://" + server.host or
+                self.headers.get("Content-Type") != "application/json"):
+            return self.reply(403, {})
+        try:
+            if self.command == "POST":
+                n = int(self.headers.get("Content-Length", "0"))
+                if not 1 <= n <= 4096:
+                    return self.reply(400, {})
+                data = json.loads(self.rfile.read(n))
+                if not isinstance(data, dict):
+                    return self.reply(400, {})
+                with server.settings_lock:
+                    settings = panel_settings(data)
+            else:
+                settings = panel_settings()
+        except ValueError as exc:
+            return self.reply(400, {"error": str(exc)})
+        except OSError:
+            return self.reply(500, {"error": local("无法读写 mod.vdf，请检查插件目录与写入权限。", "Cannot access mod.vdf. Check folder permissions.")})
+        server.active = time.monotonic()
+        self.reply(200, settings)
+
+    do_POST = do_GET
+
+
+def report_server():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ReportHandler)
+    server.settings_lock = threading.Lock()
+    server.host = f"127.0.0.1:{server.server_port}"
+    server.route = "/" + secrets.token_urlsafe(24) + "/"
+    server.active = time.monotonic()
+    server.timeout = 1
+    return server
+
+
+def open_report():
+    try:
+        server = report_server()
+    except OSError:
+        print(local("无法启动本机设置服务，打开只读战绩。", "Local settings service unavailable. Opening read-only report."))
+        webbrowser.open(REPORT.as_uri())
+        return
+    with server:
+        url = "http://" + server.host + server.route
+        print(local("设置服务仅本机可用，关闭此窗口或闲置 15 分钟后停止。", "Local settings service stops when this window closes or after 15 idle minutes."), url, flush=True)
+        webbrowser.open(url)
+        while time.monotonic() - server.active < 900:
+            server.handle_request()
 
 
 if __name__ == "__main__":
@@ -476,4 +710,4 @@ if __name__ == "__main__":
     render(games)
     print(REPORT, len(games), count_rounds(games))
     if "--build" not in sys.argv:
-        webbrowser.open(REPORT.as_uri())
+        open_report()
