@@ -1,8 +1,10 @@
 # HitAccuracy
 
-[Download the latest release](https://github.com/imuk2022/HitAccuracy/releases/latest) · [简体中文](README.md)
+[Download the compact Windows x64 ZIP](https://github.com/imuk2022/HitAccuracy/releases/download/v0.5.24-panel.0.6.18-compact.1/HitAccuracy-compact-0.5.24-win64.zip) · [Release notes](https://github.com/imuk2022/HitAccuracy/releases/latest) · [简体中文](README.md)
 
 See how many shots you hit after each round of R5Reloaded 1v1.
+
+Back up your existing mod before upgrading. Extract `HitAccuracy` into `LIVE\mods` and follow the [installation guide](GUIDE.en.md). The EXE includes the dashboard and translations. No Python installation is required. Your first report may include past matches from your local logs.
 
 ![In-game HUD showing 13 hits from 44 shots with the Volt and Havoc](docs/screenshots/game.png)
 

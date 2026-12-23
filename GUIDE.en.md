@@ -6,11 +6,11 @@ Track accuracy in R5Reloaded community 1v1 matches. See a breakdown after each r
 
 ## Install the English version
 
-[Download the Windows x64 portable ZIP](https://github.com/imuk2022/HitAccuracy/releases/download/v0.5.24-panel.0.6.18/HitAccuracy-v0.5.24-panel-v0.6.18-win64.zip) with client 0.5.24 and panel 0.6.18. No Python installation is required. Extract the entire ZIP and keep the _internal folder next to HitAccuracy.exe. In-game verification of this client is pending. Other modes may produce incomplete records.
+[Download the compact Windows x64 ZIP](https://github.com/imuk2022/HitAccuracy/releases/download/v0.5.24-panel.0.6.18-compact.1/HitAccuracy-compact-0.5.24-win64.zip) with client 0.5.24 and panel 0.6.18. Extract the ZIP and run the EXE from a writable mod folder. It unpacks temporary files on startup and includes the dashboard, translations and legacy relay tools. No Python installation is required. In-game verification of this client is pending.
 
-Use the [panel-only update](https://github.com/imuk2022/HitAccuracy/releases/download/v0.5.24-panel.0.6.18/HitAccuracy-panel-v0.6.18-update.zip) only with client 0.5.24 and its matching manifest. Close the dashboard and merge the folder into `LIVE\mods`. For older versions, back up your layout and history, install the full package, then transfer your settings to the new manifest.
+Close the game and dashboard. Back up the entire old mod outside `mods`. With client 0.5.24 and its matching manifest, you can replace just HitAccuracy.exe. For older versions, install the complete package and migrate your settings, history, labels and backups.
 
-1. Close R5Reloaded. Extract the ZIP and rename the folder containing `mod.vdf` to `HitAccuracy`. Place it under `LIVE\mods`. Check that the path is `LIVE\mods\HitAccuracy\mod.vdf`.
+1. Close R5Reloaded. Place the extracted `HitAccuracy` folder under `LIVE\mods`. Check that the path is `LIVE\mods\HitAccuracy\mod.vdf`.
 2. Open `LIVE\mods\mods.vdf`. Inside the existing `ModList` braces, add `"HitAccuracy" "1"` or enable the existing entry.
 3. Restart the game, join a 1v1 server and enter `hap_hud_style 2` in the game console. Fire a few shots and finish a round. Use `hap_last 1` to replay the last eligible result without adding a record.
 4. Double-click **HitAccuracy.exe** for Chinese or run `.\HitAccuracy.exe --en` in PowerShell from the mod folder for English. For a source installation, use Python 3.10+ and run `python -B -I history.py --en`. The same flags work with either command.
@@ -56,10 +56,18 @@ With local panel 0.6.18 and its matching client and manifest, select **HUD langu
 
 ## Troubleshooting and updates
 
-If no popup appears, check that `hap_ready` reaches 2 and `hap_beat` increases while playing. Check the latest session under `LIVE\platform\logs`. Look for `[HA] loaded v2 mod=` and `[HA2] ROUND` in `script.log`, and compilation errors in `error.log`. If the report is empty, check the folder structure, logging and filters. Keep `en.json` and `report_template.html` beside `history.py`.
+If no popup appears, check that `hap_ready` reaches 2 and `hap_beat` increases while playing. Check the latest session under `LIVE\platform\logs`. Look for `[HA] loaded v2 mod=` and `[HA2] ROUND` in `script.log`, and compilation errors in `error.log`. If the report is empty, check the folder structure, logging and filters. For source installations only, keep `en.json` and `report_template.html` beside `history.py`.
 
 Before updating, back up `mod.vdf`, `history.json`, `history.backup.json`, `server_labels.json` and `backups/`. Preserve your settings when merging manifests. Both languages share the same history and labels. Reports and logs may contain names, IDs or server information. Redact them before [reporting an issue](https://github.com/imuk2022/HitAccuracy/issues). To disable the mod, set its entry in `mods.vdf` to 0 and restart.
 
 ## Credits
 
 Thanks to CafeFPS, mkos and the R5Reloaded / Flowstate community. HitAccuracy reads `FS_1v1_PlayerState` and `FSDM_1v1_Enemy`. State values 2–5 come from [Flowstate e1v1State](https://github.com/Mauler125/r5_flowstate/blob/e92b442799c4eca807f6780630ff0d8b07a0bc9b/vscripts/gamemodes/fs_tdm/sh_gamemode_fsdm.nut#L27-L39). The HUD draws on static text techniques in `cl_gamemode_fsdm.nut`. No explicit license was confirmed for that revision. The [S21 notice](https://github.com/R5Flowstate/s21-platform/blob/main/NOTICE) covers only its listed content. Third-party rights remain with their respective owners.
+
+## Local files and maintenance
+
+Both languages write `Stats.html`. Run `.\HitAccuracy.exe --build` to refresh it without opening a browser. Reports include existing local logs. Keep generated reports, caches and labels private.
+
+Only for legacy relay users, run `.\HitAccuracy.exe --bridge-check` from the mod folder. Keep `backups/bridge`. After closing the game, use `.\HitAccuracy.exe --bridge-restore` only to restore matching shared game scripts.
+
+To build from source, install PyInstaller and run `python -m PyInstaller HitAccuracy.spec` in the repository root.

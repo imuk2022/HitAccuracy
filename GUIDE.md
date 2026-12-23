@@ -6,13 +6,13 @@
 
 小局结束后，普通枪看命中发数和开火数，霰弹枪看伤害达成率。训练结束后，用本地战绩面板比较不同武器的表现，查看第一发命中用了多久，以及一梭击杀率如何变化。
 
-**[下载 Windows 64 位免安装整包](https://github.com/imuk2022/HitAccuracy/releases/download/v0.5.24-panel.0.6.18/HitAccuracy-v0.5.24-panel-v0.6.18-win64.zip)** · [发行说明和面板更新包](https://github.com/imuk2022/HitAccuracy/releases/tag/v0.5.24-panel.0.6.18) · [反馈问题](https://github.com/imuk2022/HitAccuracy/issues)
+**[下载 Windows x64 精简版 ZIP](https://github.com/imuk2022/HitAccuracy/releases/download/v0.5.24-panel.0.6.18-compact.1/HitAccuracy-compact-0.5.24-win64.zip)** · [发行说明](https://github.com/imuk2022/HitAccuracy/releases/latest) · [反馈问题](https://github.com/imuk2022/HitAccuracy/issues)
 
-客户端 0.5.24，战绩面板 0.6.18。整包无需安装 Python。请完整解压，保留 HitAccuracy.exe 旁的 _internal 文件夹。源码和旧事件转发工具需要 Python 3.10+。客户端 0.5.24 尚待游戏内验证，其他模式的数据完整性也待确认。
+客户端 0.5.24，战绩面板 0.6.18。EXE 内置面板、翻译和旧转发工具，无需安装 Python。请从可写的插件目录启动，程序运行时会临时解压。仅源码运行需要 Python 3.10+。客户端 0.5.24 尚待游戏内验证。
 
 **切换网页语言**　双击 `HitAccuracy.exe` 默认打开中文面板。如需直接打开英文面板，在插件目录打开 PowerShell，运行 `.\HitAccuracy.exe --en`。点击战绩页或 HUD 编辑器右上角的 **English / 简体中文** 即可切换，本次查看保留筛选和编辑草稿。重新打开时按入口恢复默认语言。旧网页需要先重新生成。选择「跟随控制台」时，控制台输入 `hap_hud_style 2` 切英文，`hap_hud_style 1` 切中文。标注服务器请运行 `.\HitAccuracy.exe --label`，英文版加上 `--en`。
 
-**只更新面板**　仅适用于已安装 0.5.24 客户端和配套清单的用户。关闭战绩窗口，把面板更新包内的 `HitAccuracy` 合并到 `LIVE\mods`。从 0.5.16 等旧版升级，请先备份个人布局和战绩，安装整包并将个人设置迁移到新版清单。
+**升级**　退出游戏和面板，将原插件目录完整备份到 mods 外。已使用 0.5.24 配套清单时可只替换 HitAccuracy.exe。更早版本请安装整包，迁移个人布局、缓存、服务器标注和 backups。
 
 > **本项目完全由AI 6.3 Astra编写。**
 
@@ -30,10 +30,7 @@ LIVE\mods\
 └── HitAccuracy\
     ├── mod.vdf
     ├── scripts\vscripts\
-    ├── HitAccuracy.exe
-    ├── history.py
-    ├── report_template.html
-    └── en.json
+    └── HitAccuracy.exe
 ```
 
 首次安装无需事件转发，也无需运行还原脚本。
@@ -79,13 +76,13 @@ LIVE\mods\
 
 ## 赛后复盘
 
-在 `LIVE\mods\HitAccuracy` 中双击 **HitAccuracy.exe**。面板会读取本机游戏日志，更新记录并打开战绩面板。每次训练后重新运行一次，直接打开静态网页只能看到上次生成的结果。
+在 `LIVE\mods\HitAccuracy` 中双击 **HitAccuracy.exe**。面板会读取本机游戏日志（包括旧对局），更新记录并打开战绩面板。每次训练后重新运行一次，直接打开静态网页只能看到上次生成的结果。运行 `.\HitAccuracy.exe --build` 可只生成报告。请勿分享生成的 Stats.html、历史缓存、标注或原始日志。
 
 ### 游戏内 UI 设置
 
 本地面板 0.6.18 搭配新版客户端及清单，在底部「游戏内语言」选择简体中文或 English，点「应用到游戏」后重启游戏。选项写入插件清单 `hap_panel_language`，1 中文，2 英文。默认 0 跟随控制台 `hap_hud_style`，此时预览借用网页语言。仅影响小局结算与回看。旧发行包 0.6.14 没有此选项。
 
-从 `LIVE\mods\HitAccuracy` 双击 **HitAccuracy.exe**，保持命令窗口开启，在新打开的战绩页右上角点 **游戏内 UI 设置**。直接打开 `战绩.html` 只能预览。
+从 `LIVE\mods\HitAccuracy` 双击 **HitAccuracy.exe**，保持命令窗口开启，在新打开的战绩页右上角点 **游戏内 UI 设置**。中英文面板都生成 `Stats.html`，直接打开该文件只能预览。
 
 #### 武器组合怎样显示
 
@@ -154,7 +151,7 @@ LIVE\mods\
 
 **弹窗有成绩，面板却没有更新？**
 
-检查同目录下的 HitAccuracy.exe、en.json 和 report_template.html 是否齐全。使用源码版时，在插件目录运行 `python -B -I history.py`，可追加相同的语言和标注参数。检查 `hap_log 1`，需要弹匣等训练明细时，在小局第一发之前开启 `hap_training 1`。打完下一局后重新双击 **HitAccuracy.exe**。
+确认 HitAccuracy.exe 位于可写的插件目录。使用源码版时，在插件目录运行 `python -B -I history.py`，可追加相同的语言和标注参数。检查 `hap_log 1`，需要弹匣等训练明细时，在小局第一发之前开启 `hap_training 1`。打完下一局后重新双击 **HitAccuracy.exe**。
 
 **服务器显示“未知”，能补上吗？**
 
@@ -164,7 +161,7 @@ LIVE\mods\
 
 - **更新前**先运行 **HitAccuracy.exe**，备份 `history.json`、`history.backup.json`、`server_labels.json` 和已有的 `backups` 目录。再把插件目录中的 `mod.vdf` 备份到插件树外，里面保存了尺寸和布局。退出游戏并关闭战绩命令窗口后更新程序。跨版本请使用新版清单，旧清单仅供核对设置，不要混用两行版和三行版清单。清理旧游戏日志前也请先刷新并备份。
 - **临时停用**时退出游戏，在 `mods.vdf` 中将该项改为 `"HitAccuracy" "0"`，保存后重启。
-- **旧版事件转发**仅涉及曾修改游戏公共脚本的用户。在 LIVE 插件目录运行 `python -B -I build_damage_bridge.py check` 只做检查。确认存在匹配的旧转发且需要撤销时，退出游戏后在同一目录运行 `python -B -I build_damage_bridge.py restore`，该命令会改写游戏公共脚本。还原完成前保留 `backups/bridge`。
+- **旧版事件转发**仅涉及曾修改游戏公共脚本的用户。在 LIVE 插件目录运行 `.\HitAccuracy.exe --bridge-check` 只做检查。确认存在匹配的旧转发且需要撤销时，退出游戏后在同一目录运行 `.\HitAccuracy.exe --bridge-restore`，该命令会改写游戏公共脚本。还原完成前保留 `backups/bridge`。
 
 > **分享战绩前请先脱敏。** 游戏日志、缓存和战绩网页可能包含玩家昵称、UID 和服务器信息。反馈问题时请附插件版本、复现步骤和必要的脱敏日志片段。
 
@@ -206,3 +203,5 @@ LIVE\mods\
 感谢 CafeFPS、mkos 和 R5Reloaded / Flowstate 社区的贡献。HitAccuracy 在 1v1 模式下读取 `FS_1v1_PlayerState` 和 `FSDM_1v1_Enemy` 来判断对局状态和识别对手。客户端使用的状态值 2、3、4、5 来自 [Flowstate 的 e1v1State 枚举](https://github.com/Mauler125/r5_flowstate/blob/e92b442799c4eca807f6780630ff0d8b07a0bc9b/vscripts/gamemodes/fs_tdm/sh_gamemode_fsdm.nut#L27-L39)。游戏内战绩提示的文字布局也参考了 `cl_gamemode_fsdm.nut` 的静态文字显示方式。
 
 上述版本的 Flowstate 脚本未查到明确的开源许可。[S21 平台的授权说明](https://github.com/R5Flowstate/s21-platform/blob/main/NOTICE) 仅适用于其列明的内容。第三方代码和资源的权利归各自权利人所有，HitAccuracy 不代为授权。
+
+在源码根目录安装 PyInstaller 后运行 `python -m PyInstaller HitAccuracy.spec`，生成 `dist/HitAccuracy.exe`。发布只收录该 EXE、仓库默认 mod.vdf、scripts/vscripts 下的三个加载文件和包外层使用说明。

@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
 LOGS = ROOT.parent.parent / "platform" / "logs"
 ENGLISH = "--en" in sys.argv
-REPORT = ROOT / ("Stats.html" if ENGLISH else "战绩.html")
+REPORT = ROOT / "Stats.html"
 CACHE = ROOT / "history.json"
 BACKUP = ROOT / "history.backup.json"
 LABELS = ROOT / "server_labels.json"
@@ -498,14 +498,14 @@ def visible_games(games):
 
 
 def english_template(template):
-    labels = json.loads((ROOT / "en.json").read_text("utf-8"))
+    labels = json.loads(Path(__file__).with_name("en.json").read_text("utf-8"))
     # Match longer phrases first. Never run substitutions on player data.
     pattern = "|".join(map(re.escape, sorted(labels, key=len, reverse=True)))
     return re.sub(pattern, lambda m: labels[m[0]], template)
 
 
 def render(games):
-    template = (ROOT / "report_template.html").read_text("utf-8")
+    template = Path(__file__).with_name("report_template.html").read_text("utf-8")
     # Localize only trusted UI code. Both views read one escaped JSON payload.
     head, rest = template.split("<!--LOCALE_START-->")
     view, tail = rest.split("<!--LOCALE_END-->")
@@ -724,6 +724,14 @@ def open_report():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] in (["--bridge-check"], ["--bridge-restore"]):
+        import build_damage_bridge as bridge
+        bridge.ROOT = ROOT
+        sys.argv[1] = sys.argv[1][9:]
+        try:
+            sys.exit(bridge.main())
+        except (ValueError, KeyError, OSError) as exc:
+            sys.exit(f"HitAccuracy: {exc}")
     games = collect()
     apply_server_labels(games, "--label" in sys.argv)
     games = visible_games(games)

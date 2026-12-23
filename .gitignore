@@ -1,6 +1,6 @@
 history*.json
 server_labels.json
-战绩.html
+鎴樼哗.html
 backups/
 __pycache__/
 *.log
@@ -8,3 +8,7 @@ __pycache__/
 *.orig
 *.pyc
 Stats.html
+
+build/
+dist/
+*.exe

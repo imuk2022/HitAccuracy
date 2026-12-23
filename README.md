@@ -1,8 +1,10 @@
 # HitAccuracy
 
-[下载最新版](https://github.com/imuk2022/HitAccuracy/releases/latest) · [English](README.en.md)
+[下载 Windows x64 精简版 ZIP](https://github.com/imuk2022/HitAccuracy/releases/download/v0.5.24-panel.0.6.18-compact.1/HitAccuracy-compact-0.5.24-win64.zip) · [发行说明](https://github.com/imuk2022/HitAccuracy/releases/latest) · [English](README.en.md)
 
 给 R5Reloaded 1v1 用的命中率插件。每局打完，游戏里就会显示你开了多少枪、打中了几发。
+
+解压后将 `HitAccuracy` 文件夹放进 `LIVE\mods`，按[安装说明](GUIDE.md)启用插件。面板和翻译已集成到 EXE，无需 Python。升级前请备份旧插件目录。战绩从本机日志读取，首次运行可能显示以前的对局。
 
 ![游戏内实机截图，Volt 和 Havoc 合计命中 13 发，开火 44 发](docs/screenshots/game.png)
 

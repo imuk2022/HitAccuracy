@@ -8,6 +8,9 @@ import history
 
 
 class EnglishReport(unittest.TestCase):
+    def test_report_filename(self):
+        self.assertEqual(history.REPORT.name, "Stats.html")
+
     def test_bilingual_report(self):
         line = "[2026-12-14 01:20:51.880] [30.0] Script(C):[HA2] ROUND KILL | pdw 50% 1/2"
         games = history.LogReader().read([(line + "\n").encode()])
