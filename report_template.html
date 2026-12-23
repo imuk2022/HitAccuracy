@@ -30,6 +30,7 @@
 .hudCard{background:#10151c;border:1px solid var(--edge);border-radius:10px;padding:14px}
 #hudCells{display:grid;grid-template-columns:76px repeat(4,1fr);gap:5px;align-items:center;text-align:center;font-size:12px;color:var(--sub)}
 #hudCells button{padding:4px 0;width:100%;display:flex;align-items:center;justify-content:center;gap:4px;height:26px}
+#hudCells button[data-col]{height:auto;min-height:26px;font-size:11px;white-space:normal;overflow-wrap:anywhere;line-height:1.2}
 #hudCells button.off{opacity:.55;text-decoration:line-through}
 #hudCells button.sel{outline:2px solid var(--green)}
 #hudCells b{width:8px;height:8px;border-radius:50%}
@@ -83,7 +84,7 @@
 <p>一梭击杀率为估算。分母是普通枪满弹匣起手、结局为 KILL 或 SELF_DOWN 的新版 1v1 小局。v0.5 优先按击杀事件判定，缺少标志时保留血盾估算，单独击倒不算击杀。无法归属弹匣的击杀事件不纳入。分子要求击杀来自首个弹匣、本局只使用同一连续弹匣、有命中、未观察到近战或爆炸等其他伤害。换枪或补弹后继续开火算失败。弹量回写和未观测的伤害可能影响判断。按武器筛选时，首中与一梭按起手枪统计。明细中的开火对账显示客户端预测攻击次数与弹匣消耗，差异不改变正式战绩。</p>
 <p>连续训练按相邻小局结算间隔不超过 10 分钟划分，时长从首次结算算起，跨图可以连续。热身和疲劳是分段表现的描述，受对手、枪型和样本量影响。图表中的横线表示数据不足。</p>
 </div></details>
-<footer>本地离线报告 · 双击「查看战绩.cmd」刷新最新战绩　 /　HitAccuracy · 面板 0.6.14</footer></main>
+<footer>本地离线报告 · 双击「查看战绩.cmd」刷新最新战绩　 /　HitAccuracy · 面板 0.6.18</footer></main>
 <dialog id="hud" aria-labelledby="hudTitle">
 <div class="spread"><div><h2 id="hudTitle">游戏内 UI 设置</h2><p id="hudHint"></p></div>
  <div class="flex"><select id="hudSample" aria-label="武器组合预览"><option value="guns">普通枪 + 普通枪</option><option value="mixed">普通枪 + 霰弹枪</option><option value="three" selected>三把普通枪</option><option value="threeMixed">两把普通枪 + 霰弹枪</option></select><button id="hudLanguage" type="button"></button><button id="hudUndo">↶　撤销</button><button id="hudReset">恢复默认</button><button id="hudClose" aria-label="关闭">✕</button></div></div>
@@ -115,12 +116,12 @@
    </section>
    <section class="hudCard"><div class="spread"><h3>面板外观</h3><label>底色<input type="color" id="hudBackground"></label></div>
     <label class="hudTrack">不透明度<input id="hudAlpha" type="range" min="0" max="100"><output></output></label>
-    <label><input type="checkbox" id="hudFollow">霰弹伤害跟随末行</label>
     <button id="hudRead">重新读取</button>
    </section>
   </div>
  </div>
  <div class="spread hudFoot">
+  <label>游戏内语言 <select id="hudGameLang"><option value="0">跟随控制台</option><option value="1">&#31616;&#20307;&#20013;&#25991;</option><option value="2">English</option></select></label>
   <label class="hudTrack">整体尺寸<input id="hudRange" type="range" min="30" max="100"><output></output></label>
   <div class="flex"><button id="hudMore" aria-expanded="false" aria-controls="hudExtra">更多设置</button><button id="hudPreview">预览</button></div>
   <div class="flex"><span id="hudStatus" role="status"></span><button id="hudSave" disabled>应用到游戏</button></div>
@@ -513,19 +514,20 @@ const get=id=>document.getElementById('hud'+id),dlg=get(''),stage=get('Stage'),s
 const online=location.protocol==='http:'&&location.hostname==='127.0.0.1',clone=structuredClone;
 const names=['上局编号','命中率标题','命中标题','开火标题','合计 / 单枪名','合计命中率','合计命中','合计开火'];
 for(let r=1;r<=3;r++)for(const c of ['枪名','命中率','命中','开火'])names.push('武器 '+r+' · '+c);
-names.push('霰弹伤害标题','霰弹伤害值');
 const mixed=()=>['mixed','threeMixed'].includes(get('Sample').value);
 const triple=()=>['three','threeMixed'].includes(get('Sample').value);
-const inSample=i=>i<=16||(i<=20?triple():mixed());
-function sampleTexts(){
- const head=['上局  #2','命中率','命中','开火','普通枪合计'];
- const first=['R-99','29.2%','7','24'],second=['Volt','50.0%','7','14'];
- const shell=['Mastiff','2.1%','--','5'];
- const total=triple()&&!mixed()?['37.5%','18','48']:mixed()&&!triple()?['29.2%','7','24']:['36.8%','14','38'];
+const inSample=i=>i<=(triple()?20:16);
+function sampleTexts(config=draft){
+ const lang=config.language || (english?2:1);
+ const head=[...hudLabels[lang]];
+ if(mixed())head.splice(2,2,...damageHeaders[lang]);
+ const first=mixed()&&!triple()?['Prowler','40.0%','10','25']:['R-99','29.2%','7','24'],second=['Volt','50.0%','7','14'];
+ const shell=['EVA-8','23.8%','40','168'];
+ const total=triple()&&!mixed()?['37.5%','18','48']:mixed()&&!triple()?first.slice(1):['36.8%','14','38'];
  return [...head,...total,...first,...(mixed()&&!triple()?shell:second),
-         ...(mixed()?shell:['Flatline','40.0%','4','10']),'霰弹伤害','2.1%'];
+         ...(mixed()?shell:['Flatline','40.0%','4','10'])];
 }
-const fresh=()=>({size:60,layout:clone(defaults)});
+const fresh=()=>({size:60,layout:clone(defaults),language:0});
 let draft=fresh(),saved=null,mode='edit',selected=6,drag=null,busy=false,photo='',previousMode='edit',before=false;
 const undo=[],cell=()=>draft.layout[selected],board=()=>draft.layout[0],msg=s=>get('Status').textContent=s;
 const color=(a,k)=>'#'+a.slice(k,k+3).map(v=>v.toString(16).padStart(2,'0')).join('');
@@ -547,11 +549,12 @@ function changed(){
 function dirty(){return JSON.stringify(draft)!==JSON.stringify(saved)}
 function edit(fn){if(busy)return;remember();fn();changed()}
 function grid(){
- let html='<span>行 / 列</span>'+['名称','命中率','命中','开火'].map((x,i)=>'<button data-col="'+i+'">'+x+'</button>').join('');
- ['表头','合计','武器 1','武器 2','武器 3','霰弹伤害'].forEach((r,j)=>{
+ let html='<span>行 / 列</span>'+['名称','命中率',...(mixed()?damageHeaders[english?2:1]:['命中','开火'])].map((x,i)=>'<button data-col="'+i+'">'+x+'</button>').join('');
+ ['表头','合计','武器 1','武器 2','武器 3'].forEach((r,j)=>{
   if(!inSample(j*4+1))return;
   html+='<button data-row="'+j+'">'+r+'</button>';
   for(let i=j*4+1;i<=Math.min(j*4+4,22);i++){
+   if(!inSample(i)){html+='<span></span>';continue}
    const a=draft.layout[i];
    html+='<button data-cell="'+i+'" class="'+(i===selected?'sel ':'')+(a[0]?'':'off')+'" title="'+names[i-1]+'"><b style="background:'+color(a,5)+'"></b>'+(a[0]?'显':'隐')+'</button>';
   }
@@ -559,14 +562,19 @@ function grid(){
  get('Cells').innerHTML=html;
 }
 function items(config,editing){
- const list=[],texts=sampleTexts();
- let bottom=0,damageY=0;
+ const list=[],texts=sampleTexts(config);
+ let bottom=0;
  const b=config.layout[0];
  config.layout.slice(1).forEach((a,j)=>{
-  if(j===20)damageY=bottom+b[7];
   if(!a[0]||!inSample(j+1))return;
-  const y=j>=20&&b[8]?Math.min(a[2],damageY):a[2];
-  const [w,h]=box(j+1,a);
+  const y=a[2];
+  let [w,h]=box(j+1,a);
+  if(mixed()&&(j===2||j===3)){
+   const next=config.layout[4],lang=config.language || (english?2:1);
+   w=(j===2&&next[0]&&next[1]>a[1]?next[1]:760)-a[1]-8;
+   w=Math.max(1,w);
+   h=Math.min(h,w/(j===2?4:lang===1?5.6:6.3));
+  }
   list.push({i:j+1,x:a[1],y,w,h,a,text:texts[j]});
   bottom=Math.max(bottom,y+h);
  });
@@ -635,8 +643,7 @@ function draw(){
  svg.setAttribute('viewBox',view);drawing.innerHTML=html;
  dlg.querySelectorAll('[data-mode]').forEach(el=>el.classList.toggle('on',el.dataset.mode===mode));
  get('Sample').disabled=busy;
- get('Follow').closest('label').hidden=!mixed();
- get('Hint').textContent=mode==='edit'&&positioning?'拖动位置滑块，虚线标示面板上沿。收起设置可放大编辑。':mode==='edit'?'拖动文字调整位置。混搭时霰弹枪按伤害计算，命中数显示 --。纯霰弹局末行显示理论满伤。':mode==='scene'?'按住空格查看已保存布局。实际字体与预览略有差异。':'左侧为原布局，右侧为本次调整。';
+ get('Hint').textContent=mode==='edit'&&positioning?'拖动位置滑块，虚线标示面板上沿。收起设置可放大编辑。':mode==='edit'?'拖动文字调整位置。混搭时霰弹枪按伤害计算。':mode==='scene'?'按住空格查看已保存布局。实际字体与预览略有差异。':'左侧为原布局，右侧为本次调整。';
  get('Bar').hidden=mode!=='edit';
  get('Views').hidden=mode==='edit';
  get('Preview').textContent=mode==='edit'?'预览':'返回编辑';
@@ -645,8 +652,9 @@ function draw(){
  get('Visible').textContent=a[0]?'隐藏此项':'重新显示';
  get('Show').disabled=draft.layout.slice(1).filter((_,i)=>inSample(i+1)).every(t=>t[0]);
  get('Minus').disabled=a[3]<=16;get('Plus').disabled=a[3]>=72;
+ get('GameLang').value=draft.language;get('GameLang').disabled=busy;
  get('Range').disabled=busy;get('Language').disabled=busy;
- get('Bold').checked=!!a[4];get('Follow').checked=!!b[8];
+ get('Bold').checked=!!a[4];
  const [w,h]=box(selected,a);
  get('X').max=760-w;get('Y').max=320-h;
  for(const [id,v] of Object.entries({Range:draft.size,CX:b[0],Top:b[1],Alpha:b[2],Background:color(b,3),GapX:b[6],GapY:b[7],X:a[1],Y:a[2],Color:color(a,5),Font:h})){
@@ -661,7 +669,7 @@ function draw(){
  dlg.querySelector('.hudGrid').inert=busy;
 }
 function arrange(){
- const b=board(),list=draft.layout.slice(1),width=[0,0,0,0],height=[0,0,0,0,0,0];
+ const b=board(),list=draft.layout.slice(1,21),width=[0,0,0,0],height=[0,0,0,0,0,0];
  list.forEach((a,i)=>{if(a[0]){
   width[i%4]=Math.max(width[i%4],box(i+1,a)[0]);
   height[Math.floor(i/4)]=Math.max(height[Math.floor(i/4)],a[3]);
@@ -681,15 +689,9 @@ function arrange(){
   if(!a[0])return;
   const r=Math.floor(i/4);a[1]=xs[i%4];a[2]=ys[r]+Math.floor((height[r]-a[3])/2);bound(i+1,a);
  });
- b[8]=1;
-}
-function detachDamage(){
- if(selected<21||!board()[8])return;
- for(const t of items(draft,true).list)if(t.i>=21)t.a[2]=t.y;
- board()[8]=0;
 }
 function move(x,y,snap){
- detachDamage();
+
  const a=cell(),[w,h]=box(selected,a);
  let guides='';
  if(snap&&get('Snap').checked){
@@ -738,12 +740,11 @@ for(const [id,k] of Object.entries({GapX:6,GapY:7,X:1,Y:2})){
  const el=get(id);el.onchange=()=>edit(()=>{
   const n=clamp(+el.value,+el.max);
   if(k>=6){board()[k]=n;arrange()}
-  else{detachDamage();cell()[k]=n;bound(selected,cell())}
+  else{cell()[k]=n;bound(selected,cell())}
  });
 }
 get('Background').oninput=e=>edit(()=>board().splice(3,3,...rgb(e.target.value)));
 get('Color').oninput=e=>edit(()=>cell().splice(5,3,...rgb(e.target.value)));
-get('Follow').onchange=e=>edit(()=>board()[8]=+e.target.checked);
 function fontSize(n){edit(()=>{cell()[3]=clamp(n,72,16);bound(selected,cell())})}
 get('Font').onchange=e=>fontSize(+e.target.value);
 get('Minus').onclick=()=>fontSize(cell()[3]-2);
@@ -767,7 +768,8 @@ get('RowColor').onclick=()=>edit(()=>{
 });
 get('Restore').onclick=()=>edit(()=>draft.layout[selected]=clone(defaults[selected]));
 get('Auto').onclick=()=>edit(arrange);
-get('Reset').onclick=()=>edit(()=>draft=fresh());
+get('GameLang').onchange=e=>edit(()=>draft.language=Number(e.target.value));
+get('Reset').onclick=()=>edit(()=>draft={...fresh(),language:draft.language});
 get('Undo').onclick=()=>{if(undo.length){draft=undo.pop();changed()}};
 get('Sample').onchange=()=>{
  if(!inSample(selected))selected=6;
@@ -792,7 +794,7 @@ listen('keydown',e=>{
  if(e.ctrlKey&&e.code==='KeyZ'){e.preventDefault();get('Undo').click();return}
  if(mode!=='edit'||!e.key.startsWith('Arrow'))return;
  e.preventDefault();const step=e.shiftKey?10:1;
- remember();detachDamage();move(cell()[1]+step*((e.key==='ArrowRight')-(e.key==='ArrowLeft')),cell()[2]+step*((e.key==='ArrowDown')-(e.key==='ArrowUp')),false);
+ remember();move(cell()[1]+step*((e.key==='ArrowRight')-(e.key==='ArrowLeft')),cell()[2]+step*((e.key==='ArrowDown')-(e.key==='ArrowUp')),false);
 });
 listen('keyup',e=>{if(e.code==='Space'&&before){before=false;draw()}});
 async function sync(write){
@@ -839,6 +841,11 @@ if(previous?.hud){
 <div id="app"></div>
 <script>
 'use strict';
+const damageHeaders={1:['命中/伤害','开火/理论伤害'],2:['HITS/DMG','FIRED/MAX DMG']};
+const hudLabels={
+ 1:['上局  #2','命中率','命中','开火','普通枪合计'],
+ 2:['LAST  #2','ACCURACY','HITS','FIRED','GUN TOTAL']
+};
 const reportData=JSON.parse(document.getElementById('data').textContent);
 let listeners;
 function showLanguage(en,previous){

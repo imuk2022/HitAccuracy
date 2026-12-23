@@ -521,6 +521,16 @@ def render(games):
 HUD_FIELD = re.compile(rb'"hap_hud_scale"\s*\{[^{}]*"Values"\s*\{\s*"default"\s*"([0-9]{2,3})"')
 
 
+HUD_LANGUAGE = re.compile(rb'"hap_panel_language"\s*\{[^{}]*"Values"\s*\{\s*"default"\s*"([012])"')
+
+
+def language_field(raw):
+    match = HUD_LANGUAGE.search(raw)
+    if raw.count(b'"hap_panel_language"') != 1 or not match:
+        raise ValueError(local("请更新插件清单和游戏脚本。", "Update the mod manifest and game scripts."))
+    return match
+
+
 def hud_value(raw):
     match = HUD_FIELD.search(raw)
     if (raw.count(b'"hap_hud_scale"') != 1 or not match or
@@ -611,21 +621,25 @@ def panel_settings(change=None):
     raw = path.read_bytes()
     scale = hud_value(raw)
     fields, layout = layout_fields(raw)
-    current = {"size": int(scale[1]), "layout": layout}
+    language = language_field(raw)
+    current = {"size": int(scale[1]), "layout": layout, "language": int(language[1])}
     if change is None:
         return current
-    if (type(change) is not dict or set(change) != {"size", "layout", "previous"} or
+    if (type(change) is not dict or set(change) != {"size", "layout", "language", "previous"} or
+            type(change["language"]) is not int or change["language"] not in (0, 1, 2) or
             type(change["size"]) is not int or not 30 <= change["size"] <= 100):
         raise ValueError(local("尺寸或布局无效。", "Invalid size or layout."))
     values = encode_layout(change["layout"])
     if change["previous"] != current or path.read_bytes() != raw:
         raise ValueError(local("配置已变化，请重新读取后再应用。", "Settings changed. Reload before applying."))
-    updated = replace_fields(raw, [scale, *fields], [str(change["size"]).encode(), *values])
+    updated = replace_fields(raw, [language, scale, *fields],
+                             [str(change["language"]).encode(), str(change["size"]).encode(), *values])
     if updated != raw:
         write_atomic(path, updated)
     if path.read_bytes() != updated:
         raise OSError(local("配置回读不一致", "Saved settings did not match."))
-    return {"size": int(hud_value(updated)[1]), "layout": layout_fields(updated)[1]}
+    return {"size": int(hud_value(updated)[1]), "layout": layout_fields(updated)[1],
+            "language": int(language_field(updated)[1])}
 
 
 class ReportHandler(BaseHTTPRequestHandler):

@@ -23,9 +23,11 @@ Regular guns use hits divided by shots. A 7/24 R-99 and a 7/14 Volt give **14/38
 
 Shotguns use damage divided by potential damage. Five Mastiff shots at 95 potential damage each and 10 damage dealt give **10/475 = 2.1%**. Misses contribute zero. A damage notification without a usable value excludes that weapon for that round from the ratio. Older records may show shots only.
 
-With mixed weapons, **GUN TOTAL** covers regular guns only. Shotguns show a dash under hits and a separate damage ratio. With shotguns alone, read **DMG %**, **DMG**, **FIRED** and **MAX DMG**. Health and shield sampling can introduce estimation error.
+When a shotgun is used, the round HUD and replay label the last two columns **HITS/DMG** and **FIRED/MAX DMG**. Regular guns show hits and shots fired. Shotguns show damage dealt and potential damage. For example, three EVA-8 shots dealing 40 damage display **23.8% · 40 · 168**. GUN TOTAL covers regular guns only. With shotguns alone, totals use the combined damage and potential damage of valid samples. A missing damage value appears as --. Health and shield sampling can introduce estimation error.
 
 ## Review training and edit the HUD
+
+With local panel 0.6.18 and its matching client and manifest, select **HUD language** in the editor, click **Apply to game** and restart. This controls round results and replay independently of the website. **Follow console** (default) uses `hap_hud_style` in game and the page language for previews. The 0.6.14 release only supports console selection.
 
 - **Overview** shows accuracy over time, magazine quarters, training sessions and time to first hit. First-hit timing includes projectile travel and network delay. The median excludes rounds without a hit. An estimated one-clip requires a qualifying full-magazine start and a kill with that first magazine.
 - **Weapons** and **Opponents** let you adjust minimum sample sizes. Click a weapon or opponent to narrow the view. **History** shows round details and data quality. A dash indicates unavailable or ineligible data.

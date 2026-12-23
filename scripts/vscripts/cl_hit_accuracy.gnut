@@ -85,6 +85,7 @@ struct HAHudRow
 	string weapon
 	int value
 	int denominator
+	int potential
 	int shots
 }
 
@@ -166,6 +167,8 @@ struct
 	array<HAVictimSample> samples
 	entity shellTarget = null
 	float shellUntil = 0.0
+	string lethalShellWeapon = ""
+	int lethalShellRemaining = 0
 
 	// 仅保留最近一次有普通枪批次的破盾溢伤，供紧邻的第二条通知核对。
 	entity breakVictim = null
@@ -286,7 +289,7 @@ void function ClientCodeCallback_HitAccuracy_ModInit()
 	thread HA_RegisterGameStateCallbacks()
 
 	SetConVarInt( "hap_ready", 2 )
-	printt( "[HA] loaded v2 mod=0.5.16" )
+	printt( "[HA] loaded v2 mod=0.5.24" )
 }
 
 // 生命状态回调：死亡与重生。重生是本 build 上最可靠的回合边界（赢下 duel 后也会重生）
@@ -707,6 +710,8 @@ void function HA_ClearTracking()
 	file.samples.clear()
 	file.shellTarget = null
 	file.shellUntil = 0.0
+	file.lethalShellWeapon = ""
+	file.lethalShellRemaining = 0
 }
 
 void function HA_ClearRound()
@@ -791,6 +796,7 @@ void function HA_EndRound( string reason, bool showPopup, bool sampled = false )
 		HA_LogAudit( "[HA2] AUDIT_EMPTY" )
 	if ( !sampled && file.samples.len() > 0 )
 		HA_AttributeDamage( Time() )
+	HA_FinishShellDamage()
 	HA_ClearTracking()
 
 	if ( file.debug && HA_EntitiesReady() )
@@ -1493,7 +1499,7 @@ void function HA_ProcessDamage( entity attacker, entity victim, int damageType, 
 	}
 
 	// 回调可能早于本帧的 watcher。若弹匣已经变化，先入账；轮询再次读取时差值为 0。
-	if ( file.shellUntil > 0.0 )
+	if ( file.killEvent && ( file.shellTarget != null || file.shellUntil > 0.0 ) )
 		return
 	HA_PollShots( player, IsAlive( player ), now )
 	if ( HA_WaitingLG( player ) )
@@ -1591,15 +1597,8 @@ void function HA_ProcessDamage( entity attacker, entity victim, int damageType, 
 			HA_AddEventDamage( weaponName, amount )
 	}
 
-	HA_TrackVictim( victim, weaponName, isShell, now )
-	// 此时已冻结发数。只等明确的原生霰弹击杀，后续弹丸不能重置期限。
-	if ( firstKill && isShell && !file.directDamage && file.duelMode &&
-		file.last1v1 == HA_1V1_MATCHING && file.hadEnemy && victim == file.duelEnemy &&
-		( damageType & HA_DF_SHOTGUN ) != 0 && file.window > 0.0 )
-	{
-		file.shellTarget = victim
-		file.shellUntil = now + ( file.window < HA_SHELL_SETTLE ? file.window : HA_SHELL_SETTLE )
-	}
+	HA_TrackVictim( victim, weaponName, isShell, now, firstKill && isShell && !file.directDamage && !file.knockEvent )
+
 }
 
 int function HA_FindWatch( entity ent )
@@ -1614,7 +1613,7 @@ int function HA_FindWatch( entity ent )
 }
 
 // 同一目标的每次回调只读一次血盾。换枪时不把已混入新伤害的下降算给旧枪。
-void function HA_TrackVictim( entity victim, string weaponName, bool isShell, float now )
+void function HA_TrackVictim( entity victim, string weaponName, bool isShell, float now, bool lethalShell )
 {
 	int total = HA_PlayerHP( victim, isShell )
 	int i = HA_FindWatch( victim )
@@ -1626,6 +1625,7 @@ void function HA_TrackVictim( entity victim, string weaponName, bool isShell, fl
 		sample.weaponName = weaponName
 		sample.isShell = isShell
 		sample.lastHit = now
+		i = file.samples.len()
 		file.samples.append( sample )
 	}
 	else
@@ -1642,6 +1642,31 @@ void function HA_TrackVictim( entity victim, string weaponName, bool isShell, fl
 	if ( file.debug && !isShell )
 		HA_Dbg( format( "hit event  %s  total(pre)=%d  weapon=%s", victim.GetPlayerName(),
 			total, HA_ShortName( weaponName ) ) )
+	// 仅在本局已匹配的首次霰弹击杀时使用剩余血盾，不能给缺失读数固定补伤害。
+	if ( !lethalShell || total <= 0 || now < file.samples[ i ].ignoreUntil )
+		return
+	file.shellTarget = victim
+	if ( total == 1 )
+	{
+		HA_AddShellDamage( weaponName, 1 )
+		file.samples.remove( i )
+		if ( file.debug )
+			HA_Dbg( "shell lethal  remaining=1  credited=1" )
+		return
+	}
+	if ( file.duelMode && file.last1v1 == HA_1V1_MATCHING && file.hadEnemy &&
+		victim == file.duelEnemy && file.window > 0.0 )
+	{
+		// 只保存可由这一发解释的血盾。归零之前若直接重生或实体消失，结算时补差。
+		if ( total <= HA_ShellFull( weaponName ) && !file.otherDamage )
+		{
+			file.lethalShellWeapon = weaponName
+			file.lethalShellRemaining = total
+		}
+		file.shellUntil = now + ( file.window < HA_SHELL_SETTLE ? file.window : HA_SHELL_SETTLE )
+		if ( file.debug )
+			HA_Dbg( format( "shell lethal  baseline=%d", total ) )
+	}
 }
 
 // 逐帧和结算前走相同的超时判断。倒序移除，避免跳过下一项。
@@ -1661,15 +1686,46 @@ void function HA_AttributeDamage( float now )
 		}
 
 		int total = HA_PlayerHP( victim, file.samples[ i ].isShell )
-		// 死亡位有可能先于血盾到达。只等第一次读数变化，回血或复活也停止等待。
-		if ( finishing && total > 0 && total == file.samples[ i ].baseline )
+		// 死亡位可能先到，分帧下降仍按相邻读数累计。回血即停止，不能跨重生取差。
+		if ( finishing && total > 0 && total <= file.samples[ i ].baseline )
+		{
+			if ( total < file.samples[ i ].baseline )
+				HA_ApplyHealth( i, total, now )
+			if ( file.lethalShellRemaining > 0 )
+				file.lethalShellRemaining = total
+			if ( total == 1 && now >= file.samples[ i ].ignoreUntil )
+			{
+				HA_AddShellDamage( file.samples[ i ].weaponName, 1 )
+				file.lethalShellRemaining = 0
+				file.shellUntil = 0.0
+				file.samples.remove( i )
+				if ( file.debug )
+					HA_Dbg( "shell lethal  delayed remaining=1  credited=1" )
+			}
 			continue
+		}
 		HA_ApplyHealth( i, total, now )
 		if ( finishing )
+		{
+			if ( total <= 0 )
+				file.lethalShellRemaining = 0
 			file.shellUntil = 0.0
-		if ( total <= 0 || !IsAlive( victim ) )
+		}
+		if ( finishing || total <= 0 || !IsAlive( victim ) )
 			file.samples.remove( i )
 	}
+}
+
+// 仅使用本局击杀回调保存的残血，不读取新一局实体。已采到的下降不重复计入。
+void function HA_FinishShellDamage()
+{
+	int remaining = file.lethalShellRemaining
+	file.lethalShellRemaining = 0
+	if ( remaining <= 0 || !file.killEvent || file.knockEvent || file.directDamage || file.otherDamage )
+		return
+	HA_AddShellDamage( file.lethalShellWeapon, remaining )
+	if ( file.debug )
+		HA_Dbg( format( "shell lethal estimate  weapon=%s  credited=%d", HA_ShortName( file.lethalShellWeapon ), remaining ) )
 }
 
 void function HA_ApplyHealth( int i, int total, float now )
@@ -1737,6 +1793,7 @@ HAReport function HA_BuildReport( table<string, int> shots, table<string, int> h
 		row.isShell = full > 0
 		row.weapon = shortName
 		row.shots = fired
+		row.potential = fired * full
 		if ( report.displayLines != "" )
 		{
 			report.displayLines += "\n"
@@ -1767,14 +1824,9 @@ HAReport function HA_BuildReport( table<string, int> shots, table<string, int> h
 			report.shellMax += maximum
 			report.shellDealt += dealt
 			// ROUND 保留理论值和发数，用 -- 标明未采到伤害，区别于真正的 0%。
-			string detail = format( "   %d/%d   (%d shells)", dealt, fired * full, fired )
+			string detail = format( "   %d/%d   (%d shells)", dealt, row.potential, fired )
 			report.logLines += shortName + "   DMG " + HA_Pct( dealt, maximum ) + detail
-			report.displayLines += shortName + "   DMG " + HA_DisplayPct( dealt, maximum )
-			if ( maximum > 0 )
-				report.displayLines += format( "   %d/%d", dealt, maximum )
-			report.displayLines += format( "   (%d shells)", fired )
-			if ( missing > 0 )
-				report.displayLines += format( "   missing %d", missing )
+			report.displayLines += shortName + "   " + HA_DisplayPct( dealt, maximum ) + ( maximum > 0 ? format( "   %d", dealt ) : "   --" ) + format( "   %d", row.potential )
 		}
 		else
 		{
@@ -1882,6 +1934,16 @@ void function HA_PrintSummary( string label, HAReport report, bool showPopup, bo
 	if ( showPopup )
 	{
 		string details = head + "\n" + report.displayLines
+		if ( report.shellShots > 0 )
+		{
+			if ( report.gunShots == 0 )
+			{
+				title = label
+				details = report.displayLines
+			}
+			else
+				details = format( "GUN TOTAL    %d / %d\n", report.gunHits, report.gunShots ) + report.displayLines
+		}
 		if ( isRound )
 		{
 			file.lastTitle = title
@@ -2066,6 +2128,19 @@ HAHudLayout function HA_GetHudLayout()
 	return layout
 }
 
+// 只缩小扩展表头，避免侵入右列或超出底板，不回写用户字号。
+float function HA_HeaderSize( float size, int slot, bool chinese, int columnX, int nextX, float scale )
+{
+	int space = 752 - columnX
+	if ( slot == 2 && nextX > columnX )
+		space = nextX - columnX - 8
+	float units = chinese ? 5.6 : 6.3
+	if ( slot == 2 )
+		units = 4.0
+	float limit = float( space ) * scale / units
+	return limit > 0.0 && limit < size ? limit : size
+}
+
 void function HA_RoundPanel( HAReport report, bool chinese )
 {
 	UISize size = GetCurrentVirtualScreenSize( false )
@@ -2080,7 +2155,11 @@ void function HA_RoundPanel( HAReport report, bool chinese )
 	bool shellsOnly = report.gunShots == 0
 	int value = shellsOnly ? report.shellDealt : report.gunHits
 	int denominator = shellsOnly ? report.shellMax : report.gunShots
-	int shots = shellsOnly ? report.shellShots : report.gunShots
+	bool hasShell = report.shellShots > 0
+	// 单把霰弹即使缺测也知道理论满伤。多把合计只使用参与计算的分母。
+	int lastColumn = denominator
+	if ( shellsOnly && count == 1 )
+		lastColumn = report.rows[ 0 ].potential
 	string label = chinese ? "普通枪合计" : "GUN TOTAL"
 	if ( shellsOnly )
 		label = chinese ? "霰弹合计" : "SHELLS"
@@ -2090,13 +2169,21 @@ void function HA_RoundPanel( HAReport report, bool chinese )
 	array<string> messages = []
 	string roundLabel = chinese ? "上局  #" : "LAST  #"
 	messages.append( roundLabel + format( "%d", file.lastHudRound ) )
-	messages.append( shellsOnly ? ( chinese ? "伤害率" : "DMG %" ) : ( chinese ? "命中率" : "ACCURACY" ) )
-	messages.append( shellsOnly ? ( chinese ? "伤害" : "DMG" ) : ( chinese ? "命中" : "HITS" ) )
-	messages.append( chinese ? "开火" : "FIRED" )
+	messages.append( chinese ? "命中率" : "ACCURACY" )
+	if ( hasShell )
+	{
+		messages.append( chinese ? "命中/伤害" : "HITS/DMG" )
+		messages.append( chinese ? "开火/理论伤害" : "FIRED/MAX DMG" )
+	}
+	else
+	{
+		messages.append( chinese ? "命中" : "HITS" )
+		messages.append( chinese ? "开火" : "FIRED" )
+	}
 	messages.append( label )
 	messages.append( HA_DisplayPct( value, denominator ) )
 	messages.append( denominator > 0 ? format( "%d", value ) : "--" )
-	messages.append( format( "%d", shots ) )
+	messages.append( lastColumn > 0 ? format( "%d", lastColumn ) : "--" )
 	// Preserve order within each group, with ordinary guns before shotguns.
 	for ( int group = 0; group < 2; group++ )
 	{
@@ -2107,44 +2194,22 @@ void function HA_RoundPanel( HAReport report, bool chinese )
 				continue
 			messages.append( HA_HudName( row.weapon ) )
 			messages.append( HA_DisplayPct( row.value, row.denominator ) )
-			bool showValue = row.denominator > 0 && ( shellsOnly || !row.isShell )
-			messages.append( showValue ? format( "%d", row.value ) : "--" )
-			messages.append( format( "%d", row.shots ) )
+			messages.append( row.denominator > 0 ? format( "%d", row.value ) : "--" )
+			messages.append( format( "%d", row.isShell ? row.potential : row.shots ) )
 		}
 	}
-	if ( report.shellShots > 0 )
-	{
-		while ( messages.len() < 20 )
-			messages.append( "" )
-		if ( shellsOnly )
-		{
-			messages.append( chinese ? "理论满伤" : "MAX DMG" )
-			messages.append( report.shellMax > 0 ? format( "%d", report.shellMax ) : "--" )
-		}
-		else
-		{
-			messages.append( chinese ? "霰弹伤害" : "SHELL DMG" )
-			messages.append( HA_DisplayPct( report.shellDealt, report.shellMax ) )
-		}
-	}
-
 	// Slot order is shared with the SVG editor. A hidden or absent slot creates no RUI.
 	array<int> offsets = []
 	int bottom = 0
-	int damageY = 0
 	for ( int slot = 0; slot < messages.len(); slot++ )
 	{
 		HAHudCell cell = layout.cells[ slot ]
-		if ( slot == 20 )
-			damageY = bottom + layout.gap
 		if ( messages[ slot ] == "" || !cell.visible )
 		{
 			offsets.append( -1 )
 			continue
 		}
 		int y = cell.y
-		if ( slot >= 20 && layout.follow && y > damageY )
-			y = damageY
 		offsets.append( y )
 		int edge = y + cell.font
 		if ( edge > bottom )
@@ -2176,7 +2241,10 @@ void function HA_RoundPanel( HAReport report, bool chinese )
 			continue
 		HAHudCell item = layout.cells[ idx ]
 		float x = left + float( item.x ) * dx
-		HA_HudText( messages[ idx ], x, top + float( offsets[ idx ] ) * dy, float( item.font ) * panelScale, item.color, item.weight )
+		float fontSize = float( item.font ) * panelScale
+		if ( hasShell && ( idx == 2 || idx == 3 ) )
+			fontSize = HA_HeaderSize( fontSize, idx, chinese, item.x, layout.cells[ 3 ].x, panelScale )
+		HA_HudText( messages[ idx ], x, top + float( offsets[ idx ] ) * dy, fontSize, item.color, item.weight )
 	}
 }
 
@@ -2195,7 +2263,9 @@ void function HA_Popup( string title, string sub, bool isRound, bool recall = fa
 		file.popupUntil = file.popupSince + float( duration )
 		if ( isRound )
 			file.popupReadUntil = file.popupSince + float( GetConVarInt( "hap_popup_read_ms" ) ) / 1000.0
-		int style = GetConVarInt( "hap_hud_style" )
+		int style = GetConVarInt( "hap_panel_language" )
+		if ( style == 0 )
+			style = GetConVarInt( "hap_hud_style" )
 		if ( style != 0 && ( isRound || recall ) && file.lastResults.len() > 0 )
 		{
 			try

@@ -6,6 +6,8 @@ See how many shots you hit after each round of R5Reloaded 1v1.
 
 ![In-game HUD showing 13 hits from 44 shots with the Volt and Havoc](docs/screenshots/game.png)
 
+With a shotgun in the round, the HUD and replay show **HITS/DMG** and **FIRED/MAX DMG**. Regular guns show hits and shots fired. Shotguns show damage dealt and potential damage. Three EVA-8 shots dealing 40 damage appear as **23.8% · 40 · 168**. Damage is estimated from health and shield changes. GUN TOTAL covers regular guns only.
+
 ## Review your matches
 
 Run **View Stats.cmd** to see accuracy trends, time to first hit and estimated one-clip rates. Filter by weapon or opponent to dig into a matchup.
@@ -14,7 +16,7 @@ Run **View Stats.cmd** to see accuracy trends, time to first hit and estimated o
 
 ## Customize your HUD
 
-Open **HUD editor** to drag text, change its size and pick colors. Click **Apply to game** and restart the game to see your changes.
+Open **HUD editor** to drag text, change its size and pick colors. Choose Chinese or English under **HUD language**. Click **Apply to game** and restart the game to see your changes.
 
 ![HUD editor preview with two regular guns and a shotgun](docs/screenshots/editor-en.png)
 

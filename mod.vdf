@@ -3,7 +3,7 @@
 	"name" "R5R Mod: HitAccuracy"
 	"id" "HitAccuracy"
 	"description" "Client-side per-weapon hit rate: hits / shots, round + match summary."
-	"version" "0.5.16"
+	"version" "0.5.24"
 	"author" "me"
 
 	"ConVars"
@@ -51,6 +51,17 @@
 			"Values"
 			{
 				"default" "1"
+				"min" "0"
+				"max" "2"
+			}
+		}
+		"hap_panel_language"
+		{
+			"helpText" "Round HUD language: 0 follow hap_hud_style, 1 Chinese, 2 English"
+			"flags" "RELEASE"
+			"Values"
+			{
+				"default" "0"
 				"min" "0"
 				"max" "2"
 			}
