@@ -6,9 +6,9 @@ Track accuracy in R5Reloaded community 1v1 matches. See a breakdown after each r
 
 ## Install the English version
 
-[Download the Windows x64 portable ZIP](https://github.com/imuk2022/HitAccuracy/releases/download/v0.5.16-panel.0.6.14/HitAccuracy-v0.5.16-panel-v0.6.14-win64.zip) with client 0.5.16 and panel 0.6.14. No Python installation is required. In-game verification of this client is pending. Other modes may produce incomplete records.
+[Download the Windows x64 portable ZIP](https://github.com/imuk2022/HitAccuracy/releases/download/v0.5.24-panel.0.6.18/HitAccuracy-v0.5.24-panel-v0.6.18-win64.zip) with client 0.5.24 and panel 0.6.18. No Python installation is required. Extract the entire ZIP and keep the _internal folder next to HitAccuracy.exe. In-game verification of this client is pending. Other modes may produce incomplete records.
 
-Already using the three-row layout in 0.5.15 or 0.5.16? Close the dashboard and merge the [panel-only update](https://github.com/imuk2022/HitAccuracy/releases/download/v0.5.16-panel.0.6.14/HitAccuracy-panel-v0.6.14-update.zip) into `LIVE\mods`. It excludes the manifest, game scripts and user data.
+Use the [panel-only update](https://github.com/imuk2022/HitAccuracy/releases/download/v0.5.24-panel.0.6.18/HitAccuracy-panel-v0.6.18-update.zip) only with client 0.5.24 and its matching manifest. Close the dashboard and merge the folder into `LIVE\mods`. For older versions, back up your layout and history, install the full package, then transfer your settings to the new manifest.
 
 1. Close R5Reloaded. Extract the ZIP and rename the folder containing `mod.vdf` to `HitAccuracy`. Place it under `LIVE\mods`. Check that the path is `LIVE\mods\HitAccuracy\mod.vdf`.
 2. Open `LIVE\mods\mods.vdf`. Inside the existing `ModList` braces, add `"HitAccuracy" "1"` or enable the existing entry.

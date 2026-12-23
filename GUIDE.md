@@ -6,13 +6,13 @@
 
 小局结束后，普通枪看命中发数和开火数，霰弹枪看伤害达成率。训练结束后，用本地战绩面板比较不同武器的表现，查看第一发命中用了多久，以及一梭击杀率如何变化。
 
-**[下载 Windows 64 位免安装整包](https://github.com/imuk2022/HitAccuracy/releases/download/v0.5.16-panel.0.6.14/HitAccuracy-v0.5.16-panel-v0.6.14-win64.zip)** · [发行说明和面板更新包](https://github.com/imuk2022/HitAccuracy/releases/tag/v0.5.16-panel.0.6.14) · [反馈问题](https://github.com/imuk2022/HitAccuracy/issues)
+**[下载 Windows 64 位免安装整包](https://github.com/imuk2022/HitAccuracy/releases/download/v0.5.24-panel.0.6.18/HitAccuracy-v0.5.24-panel-v0.6.18-win64.zip)** · [发行说明和面板更新包](https://github.com/imuk2022/HitAccuracy/releases/tag/v0.5.24-panel.0.6.18) · [反馈问题](https://github.com/imuk2022/HitAccuracy/issues)
 
-客户端 0.5.16，战绩面板 0.6.14。整包无需安装 Python。源码和旧事件转发工具需要 Python 3.10+。客户端 0.5.16 尚待游戏内验证，其他模式的数据完整性也待确认。
+客户端 0.5.24，战绩面板 0.6.18。整包无需安装 Python。请完整解压，保留 HitAccuracy.exe 旁的 _internal 文件夹。源码和旧事件转发工具需要 Python 3.10+。客户端 0.5.24 尚待游戏内验证，其他模式的数据完整性也待确认。
 
 **切换网页语言**　双击 `查看战绩.cmd` 默认中文，`View Stats.cmd` 默认英文。点击战绩页或 HUD 编辑器右上角的 **English / 简体中文** 即可切换，本次查看保留筛选和编辑草稿。重新打开时按入口恢复默认语言。旧网页需要先重新生成。选择「跟随控制台」时，控制台输入 `hap_hud_style 2` 切英文，`hap_hud_style 1` 切中文。服务器标注入口为 `标注服务器.cmd` 和 `Label Servers.cmd`。
 
-**只更新面板**　已有 0.5.15 或 0.5.16 三行布局的用户可关闭战绩窗口，将面板更新包中的 `HitAccuracy` 文件夹合并到 `LIVE\mods`。更新包不含游戏脚本、清单或个人数据。更早版本请先备份再安装整包。
+**只更新面板**　仅适用于已安装 0.5.24 客户端和配套清单的用户。关闭战绩窗口，把面板更新包内的 `HitAccuracy` 合并到 `LIVE\mods`。从 0.5.16 等旧版升级，请先备份个人布局和战绩，安装整包并将个人设置迁移到新版清单。
 
 > **本项目完全由AI 6.3 Astra编写。**
 
@@ -154,7 +154,7 @@ LIVE\mods\
 1. 检查 `LIVE\mods\HitAccuracy\mod.vdf` 是否存在，避免解压成两层 `HitAccuracy`。确认 `mods.vdf` 已启用插件。
 2. 进入地图后在控制台查询 `hap_ready` 和 `hap_beat`。初始化完成时前者应为 `2`，本地玩家实体有效时后者应持续增长。
 3. 检查 `hap_enabled 1`、`hap_popup_time 6` 和 `hap_min_shots 1`。打完有开火的小局后输入 `hap_last 1`。
-4. 仍无结果时，打开 `LIVE\platform\logs` 下最新会话的 `script.log`，搜索加载标记 `[HA] loaded v2 mod=`（整包为 0.5.16）和结算标记 `[HA2] ROUND`。编译或运行错误可查同目录的 `error.log`。
+4. 仍无结果时，打开 `LIVE\platform\logs` 下最新会话的 `script.log`，搜索加载标记 `[HA] loaded v2 mod=`（整包为 0.5.24）和结算标记 `[HA2] ROUND`。编译或运行错误可查同目录的 `error.log`。
 
 **弹窗有成绩，面板却没有更新？**
 
