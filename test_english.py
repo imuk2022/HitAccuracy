@@ -26,5 +26,6 @@ class EnglishReport(unittest.TestCase):
                 self.assertIn("游戏内 UI 设置", html)
                 en = html.split('id="view-en"')[1].split('<div id="app">')[0]
                 self.assertIn("HUD editor", en)
-                self.assertIn("View Stats.cmd", en)
+                self.assertIn("./HitAccuracy.exe --en", en)
+                self.assertIn("「HitAccuracy.exe」", html)
                 self.assertFalse(re.search("[一-龥]", en.replace("[一-龥]", "").replace("简体中文", "")))

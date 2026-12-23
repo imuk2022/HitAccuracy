@@ -313,5 +313,5 @@
   "小局": "Rounds",
   "无 UID 昵称": "No UID, nickname",
   "无伤害数据": " without damage data",
-  "「查看战绩.cmd」": "View Stats.cmd"
+  "「HitAccuracy.exe」": "./HitAccuracy.exe --en"
 }

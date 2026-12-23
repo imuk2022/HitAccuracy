@@ -84,7 +84,7 @@
 <p>一梭击杀率为估算。分母是普通枪满弹匣起手、结局为 KILL 或 SELF_DOWN 的新版 1v1 小局。v0.5 优先按击杀事件判定，缺少标志时保留血盾估算，单独击倒不算击杀。无法归属弹匣的击杀事件不纳入。分子要求击杀来自首个弹匣、本局只使用同一连续弹匣、有命中、未观察到近战或爆炸等其他伤害。换枪或补弹后继续开火算失败。弹量回写和未观测的伤害可能影响判断。按武器筛选时，首中与一梭按起手枪统计。明细中的开火对账显示客户端预测攻击次数与弹匣消耗，差异不改变正式战绩。</p>
 <p>连续训练按相邻小局结算间隔不超过 10 分钟划分，时长从首次结算算起，跨图可以连续。热身和疲劳是分段表现的描述，受对手、枪型和样本量影响。图表中的横线表示数据不足。</p>
 </div></details>
-<footer>本地离线报告 · 双击「查看战绩.cmd」刷新最新战绩　 /　HitAccuracy · 面板 0.6.18</footer></main>
+<footer>本地离线报告 · 双击「HitAccuracy.exe」刷新最新战绩　 /　HitAccuracy · 面板 0.6.18</footer></main>
 <dialog id="hud" aria-labelledby="hudTitle">
 <div class="spread"><div><h2 id="hudTitle">游戏内 UI 设置</h2><p id="hudHint"></p></div>
  <div class="flex"><select id="hudSample" aria-label="武器组合预览"><option value="guns">普通枪 + 普通枪</option><option value="mixed">普通枪 + 霰弹枪</option><option value="three" selected>三把普通枪</option><option value="threeMixed">两把普通枪 + 霰弹枪</option></select><button id="hudLanguage" type="button"></button><button id="hudUndo">↶　撤销</button><button id="hudReset">恢复默认</button><button id="hudClose" aria-label="关闭">✕</button></div></div>
@@ -458,7 +458,7 @@ function draw(){
  filterRows();
  document.querySelectorAll('nav button[data-tab]').forEach((el,i)=>{el.classList.toggle('active',tab===i);if(tab===i)$('title').textContent=el.textContent});
  trendCard.mount=historyView.mount=null;
- if(!display.length){$('dashboard').innerHTML=empty(all.length?'没有匹配的小局':'暂无对局记录',all.length?'调整筛选条件或点击重置':'完成一场对局后双击「查看战绩.cmd」');return}
+ if(!display.length){$('dashboard').innerHTML=empty(all.length?'没有匹配的小局':'暂无对局记录',all.length?'调整筛选条件或点击重置':'完成一场对局后双击「HitAccuracy.exe」');return}
  const stats=selection.stats;
  let html=metrics(stats,selection.t);
  if(tab===0)html+='<div class="grid wide">'+trendCard()+fatigue()+'</div><div class="grid">'+firstHit(stats)+stages()+'</div>';
@@ -799,7 +799,7 @@ listen('keydown',e=>{
 listen('keyup',e=>{if(e.code==='Space'&&before){before=false;draw()}});
 async function sync(write){
  if(busy)return;
- if(!online){msg('只读预览 · 请双击「查看战绩.cmd」后再应用。');draw();return}
+ if(!online){msg('只读预览 · 请双击「HitAccuracy.exe」后再应用。');draw();return}
  busy=true;draw();msg(write?'正在写入…':'正在读取…');
  try{
   const res=await fetch('layout',{headers:{'Accept-Language':document.documentElement.lang},signal:AbortSignal.timeout(6000),...(write?{method:'POST',headers:{'Content-Type':'application/json','Accept-Language':document.documentElement.lang},body:JSON.stringify({...draft,previous:saved})}:{})});
@@ -808,7 +808,7 @@ async function sync(write){
   if(!Array.isArray(data.layout)||data.layout.length!==23)throw Error();
   saved=data;draft=clone(saved);undo.length=0;
   msg(write?'已保存 · 重启游戏后生效':'重启游戏后生效');
- }catch{saved=null;msg('未能确认设置，请重新运行「查看战绩.cmd」并读取。')}
+ }catch{saved=null;msg('未能确认设置，请重新运行「HitAccuracy.exe」并读取。')}
  finally{busy=false;draw()}
 }
 get('Open').onclick=()=>{mode='edit';before=false;if(!get('Extra').hidden)get('More').click();dlg.showModal();dlg.scrollTop=0;sync(false)};

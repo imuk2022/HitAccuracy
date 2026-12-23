@@ -10,7 +10,7 @@ With a shotgun in the round, the HUD and replay show **HITS/DMG** and **FIRED/MA
 
 ## Review your matches
 
-Run **View Stats.cmd** to see accuracy trends, time to first hit and estimated one-clip rates. Filter by weapon or opponent to dig into a matchup.
+Double-click **HitAccuracy.exe** and select **English**, or run `.\HitAccuracy.exe --en` in PowerShell from the mod folder. Review accuracy trends, time to first hit and estimated one-clip rates. Filter by weapon or opponent to dig into a matchup.
 
 ![Dashboard with sample accuracy trends and session breakdowns](docs/screenshots/stats-en.png)
 
